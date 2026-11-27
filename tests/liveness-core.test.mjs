@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   classifyLiveness,
+  hasExpiredRedirectParam,
   hasJobsFoundListing,
   primaryPostingText,
 } from "../src/core/liveness/liveness-core.mjs";
@@ -177,6 +178,7 @@ test("HTTP errors other than 404 and 410 are uncertain, never expired", () => {
 
 // CR136: the old regexes, kept as the reference the linear scans must match.
 const REFERENCE_LISTING = /\d+\s+jobs?\s+found/i;
+const REFERENCE_EXPIRED_REDIRECT = /[?&][^#]*expired[_-]?jd[_-]?redirect/i;
 
 function seededRandom(seed) {
   let state = seed >>> 0;
@@ -256,6 +258,71 @@ test("hasJobsFoundListing does a bounded amount of scanning on adversarial input
   }
 });
 
+test("hasExpiredRedirectParam matches the old regex on hand cases", () => {
+  for (const url of [
+    "",
+    "https://x.test/jobs?expired_jd_redirect=1",
+    "https://x.test/jobs?a=1&expiredjdredirect",
+    "https://x.test/jobs?x=1#expired-jd-redirect",
+    "https://x.test/jobs#a?expired_jd_redirect",
+    "https://x.test/jobs/expired_jd_redirect",
+    "https://x.test/jobs&EXPIRED-JD_REDIRECT",
+    "https://x.test/?a#b&c#expired_jd_redirect",
+    "https://x.test/?a=1&b=2&c=3",
+    "?",
+    "&expired_jd_redirect",
+    "expired_jd_redirect?",
+  ]) {
+    assert.equal(
+      hasExpiredRedirectParam(url),
+      REFERENCE_EXPIRED_REDIRECT.test(url),
+      JSON.stringify(url)
+    );
+  }
+});
+
+test("hasExpiredRedirectParam matches the old regex on seeded random URLs", () => {
+  const tokens = [
+    "?",
+    "&",
+    "#",
+    "expired",
+    "jd",
+    "redirect",
+    "_",
+    "-",
+    "x",
+    "=",
+    "/",
+    "EXPIRED",
+    "a",
+  ];
+  const random = seededRandom(0x136b);
+  for (let n = 0; n < 4000; n += 1) {
+    const url = randomString(random, tokens, 14);
+    assert.equal(
+      hasExpiredRedirectParam(url),
+      REFERENCE_EXPIRED_REDIRECT.test(url),
+      JSON.stringify(url)
+    );
+  }
+});
+
+test("hasExpiredRedirectParam does a bounded amount of scanning on adversarial input", () => {
+  for (const unit of ["&", "?a&", "&expired_jd_", "&expired_jd_redirec", "&a#", "?expired"]) {
+    for (const n of [300, 20000]) {
+      const url = `https://x.test/${unit.repeat(n)}`;
+      const probe = { steps: 0 };
+      const found = hasExpiredRedirectParam(url, probe);
+      if (n <= 300) assert.equal(found, REFERENCE_EXPIRED_REDIRECT.test(url));
+      assert.ok(
+        probe.steps <= 4 * url.length + 4,
+        `${JSON.stringify(unit)} x${n} took ${probe.steps} steps for ${url.length} chars`
+      );
+    }
+  }
+});
+
 test("classifyLiveness still reports the listing and expired-redirect patterns", () => {
   const listing = classifyLiveness({
     status: 200,
@@ -264,4 +331,10 @@ test("classifyLiveness still reports the listing and expired-redirect patterns",
   });
   assert.equal(listing.code, "listing_page");
   assert.equal(listing.reason, "pattern matched: \\d+\\s+jobs?\\s+found");
+  const redirect = classifyLiveness({
+    status: 200,
+    finalUrl: "https://x.test/jobs?expired_jd_redirect=1",
+    bodyText: "x",
+  });
+  assert.equal(redirect.code, "expired_url");
 });

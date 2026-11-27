@@ -9,6 +9,7 @@ All notable changes to CareerRat are documented here. This project follows
 ### Fixed
 
 - The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
+- The expired-redirect check on a job page's final URL no longer rescans the URL from every query separator. It reads each part of the URL once.
 
 ### Changed
 

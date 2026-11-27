@@ -103,7 +103,37 @@ const BOT_CHALLENGE_PATTERNS = [
   /needs to review the security of your connection/i,
 ];
 
-const EXPIRED_URL_PATTERNS = [/[?&]error=true/i, /[?&][^#]*expired[_-]?jd[_-]?redirect/i];
+// Same matches as /[?&][^#]*expired[_-]?jd[_-]?redirect/i. Each "#"-free
+// segment only needs its first "?" or "&", so every character is read a
+// constant number of times instead of once per separator.
+const EXPIRED_REDIRECT_TOKEN = /expired[_-]?jd[_-]?redirect/i;
+
+export function hasExpiredRedirectParam(url = "", probe = null) {
+  const input = String(url);
+  let start = 0;
+  while (start <= input.length) {
+    let end = input.indexOf("#", start);
+    if (end === -1) end = input.length;
+    const segment = input.slice(start, end);
+    if (probe) probe.steps += segment.length + 1;
+    const separator = segment.search(/[?&]/);
+    if (separator !== -1) {
+      const rest = segment.slice(separator + 1);
+      if (probe) probe.steps += rest.length;
+      if (EXPIRED_REDIRECT_TOKEN.test(rest)) return true;
+    }
+    start = end + 1;
+  }
+  return false;
+}
+
+const EXPIRED_URL_PATTERNS = [
+  /[?&]error=true/i,
+  {
+    source: "[?&][^#]*expired[_-]?jd[_-]?redirect",
+    test: (url) => hasExpiredRedirectParam(url),
+  },
+];
 
 const APPLY_PATTERNS = [/\bapply\b/i, /submit application/i, /easy apply/i, /start application/i];
 
