@@ -30,7 +30,64 @@ const RECOMMENDATION_SECTION_PATTERNS = [
   /\bsee open jobs similar to\b/i,
 ];
 
-const LISTING_PAGE_PATTERNS = [/\d+\s+jobs?\s+found/i, /search for jobs page is loaded/i];
+// Same matches as /\d+\s+jobs?\s+found/i without the retries: a digit run can
+// only be followed by whitespace at its end, so each run is checked once and
+// the scan never moves backwards. `probe` is an optional { steps } counter
+// that tests use to bound the work.
+const WHITESPACE = /\s/;
+
+function wordAt(text, index, word) {
+  if (index + word.length > text.length) return false;
+  for (let k = 0; k < word.length; k += 1) {
+    let code = text.charCodeAt(index + k);
+    if (code >= 65 && code <= 90) code += 32;
+    if (code !== word.charCodeAt(k)) return false;
+  }
+  return true;
+}
+
+function skipWhitespace(text, index, probe) {
+  let i = index;
+  while (i < text.length && WHITESPACE.test(text[i])) {
+    i += 1;
+    if (probe) probe.steps += 1;
+  }
+  return i;
+}
+
+export function hasJobsFoundListing(text = "", probe = null) {
+  const input = String(text);
+  let i = 0;
+  while (i < input.length) {
+    if (probe) probe.steps += 1;
+    const code = input.charCodeAt(i);
+    if (code < 48 || code > 57) {
+      i += 1;
+      continue;
+    }
+    while (i < input.length && input.charCodeAt(i) >= 48 && input.charCodeAt(i) <= 57) {
+      i += 1;
+      if (probe) probe.steps += 1;
+    }
+    const afterSpace = skipWhitespace(input, i, probe);
+    if (afterSpace > i && wordAt(input, afterSpace, "job")) {
+      let k = afterSpace + 3;
+      if (wordAt(input, k, "s")) k += 1;
+      const afterJobs = skipWhitespace(input, k, probe);
+      if (afterJobs > k && wordAt(input, afterJobs, "found")) return true;
+    }
+    i = afterSpace;
+  }
+  return false;
+}
+
+const LISTING_PAGE_PATTERNS = [
+  {
+    source: "\\d+\\s+jobs?\\s+found",
+    test: (text) => hasJobsFoundListing(text),
+  },
+  /search for jobs page is loaded/i,
+];
 
 // Bot-wall / anti-automation interstitials (Cloudflare, hCaptcha, JS challenge).
 // These return 200-OK with thin HTML, so without this tier they fall into the
@@ -91,7 +148,11 @@ export function classifyLiveness({
 
   const expiredUrl = firstMatch(EXPIRED_URL_PATTERNS, finalUrl);
   if (expiredUrl) {
-    return { result: "expired", code: "expired_url", reason: `redirect to ${finalUrl}` };
+    return {
+      result: "expired",
+      code: "expired_url",
+      reason: `redirect to ${finalUrl}`,
+    };
   }
 
   const primaryExpired = firstMatch(
