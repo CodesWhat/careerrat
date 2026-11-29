@@ -1,4 +1,5 @@
 import { Parser } from "htmlparser2";
+import { parseHtmlEvents } from "./html-events.mjs";
 
 const BLOCK_TAGS = new Set([
   "address",
@@ -57,10 +58,12 @@ function appendBoundary(parts, boundary) {
   parts.push(boundary);
 }
 
-export function htmlToPlainText(html, { blockSeparator = " " } = {}) {
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function htmlToPlainText(html, { blockSeparator = " ", probe = null } = {}) {
   const parts = [];
   let ignoredDepth = 0;
-  const parser = new Parser(
+  parseHtmlEvents(
+    html,
     {
       onopentag(name) {
         if (ignoredDepth > 0) {
@@ -85,9 +88,8 @@ export function htmlToPlainText(html, { blockSeparator = " " } = {}) {
         if (BLOCK_TAGS.has(name)) appendBoundary(parts, blockSeparator);
       },
     },
-    { decodeEntities: true }
+    probe
   );
-  parser.end(String(html || ""));
   return parts.join("");
 }
 

@@ -1,5 +1,6 @@
 import { Parser } from "htmlparser2";
 
+import { coerceText } from "../intake/job-posting-extract.mjs";
 import { fetchPublicHttpText, validatePublicHttpUrl } from "../net/public-http-fetch.mjs";
 import { htmlToPlainText } from "../text/html-text.mjs";
 
@@ -177,7 +178,7 @@ function extractHcareersApplyDestination(html, detailUrl) {
 }
 
 function cleanText(value) {
-  return htmlToPlainText(String(value || ""), { blockSeparator: "\n" })
+  return htmlToPlainText(coerceText(value), { blockSeparator: "\n" })
     .replace(/\u00a0/g, " ")
     .split(/\r?\n/u)
     .map((line) => line.replace(/[\t ]+/g, " ").trim())
