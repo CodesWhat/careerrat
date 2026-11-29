@@ -1,18 +1,18 @@
-import { Parser } from "htmlparser2";
+import { parseHtmlEvents } from "../text/html-events.mjs";
 import { htmlToPlainText } from "../text/html-text.mjs";
 
-function jsonLdBlocks(html) {
+// JSON-LD script bodies, found with the same tree rules the page parser uses
+// (see html-events.mjs), so a body is whatever that parser would call the
+// text of a <script type="application/ld+json">. `probe` is an optional
+// { steps } counter that tests use to bound the work.
+function jsonLdBlocks(html, probe = null) {
   const blocks = [];
   let active = null;
-  const parser = new Parser(
+  parseHtmlEvents(
+    html,
     {
-      onopentag(name, attributes) {
-        if (
-          name === "script" &&
-          String(attributes.type || "")
-            .trim()
-            .toLowerCase() === "application/ld+json"
-        ) {
+      onopentag(name, type) {
+        if (name === "script" && coerceText(type).trim().toLowerCase() === "application/ld+json") {
           active = "";
         }
       },
@@ -25,29 +25,65 @@ function jsonLdBlocks(html) {
         active = null;
       },
     },
-    { decodeEntities: true }
+    probe
   );
-  parser.end(String(html || ""));
   return blocks;
+}
+
+// String(value || "") without the recursion. String() on a nested array runs
+// Array.prototype.join recursively, which gets super-linear on deep or wide
+// nesting and can throw RangeError. This walks the arrays with an explicit
+// stack and gives the same text wherever String() succeeds: elements are
+// joined with commas at every level, null and undefined become "", and
+// anything else goes through String().
+export function coerceText(value) {
+  if (!value) return "";
+  if (!Array.isArray(value)) return String(value);
+  const parts = [];
+  const stack = [{ items: value, next: 0 }];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.next >= frame.items.length) {
+      stack.pop();
+      continue;
+    }
+    if (frame.next > 0) parts.push(",");
+    const item = frame.items[frame.next];
+    frame.next += 1;
+    if (Array.isArray(item)) stack.push({ items: item, next: 0 });
+    else if (item !== null && item !== undefined) parts.push(String(item));
+  }
+  return parts.join("");
 }
 
 function isJobPosting(value) {
   const types = Array.isArray(value?.["@type"]) ? value["@type"] : [value?.["@type"]];
-  return types.some((type) => String(type || "").toLowerCase() === "jobposting");
+  return types.some((type) => coerceText(type).toLowerCase() === "jobposting");
 }
 
-function collectJobPostings(value, output) {
-  if (Array.isArray(value)) {
-    for (const item of value) collectJobPostings(item, output);
-    return;
+// Iterative so deeply nested arrays or @graph chains can't overflow the stack.
+// Visits in document order, same as the recursive walk it replaced.
+export function collectJobPostings(root, output) {
+  const pending = [root];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i -= 1) pending.push(value[i]);
+      continue;
+    }
+    if (!value || typeof value !== "object") continue;
+    try {
+      if (isJobPosting(value)) output.push(value);
+    } catch {
+      // A node whose @type can't be read is skipped. Its siblings and @graph
+      // still get walked.
+    }
+    if (Array.isArray(value["@graph"])) pending.push(value["@graph"]);
   }
-  if (!value || typeof value !== "object") return;
-  if (isJobPosting(value)) output.push(value);
-  if (Array.isArray(value["@graph"])) collectJobPostings(value["@graph"], output);
 }
 
-function normalizeDescription(value) {
-  return htmlToPlainText(String(value || ""), { blockSeparator: "\n" })
+function normalizeDescription(value, probe = null) {
+  return htmlToPlainText(coerceText(value), { blockSeparator: "\n", probe })
     .replace(/\u00a0/g, " ")
     .split(/\r?\n/u)
     .map((line) => line.replace(/[\t ]+/g, " ").trim())
@@ -59,7 +95,7 @@ function normalizeDescription(value) {
 function structuredIdentifier(value) {
   if (typeof value === "string") return value.trim();
   if (!value || typeof value !== "object") return "";
-  return String(value.value || value["@id"] || "").trim();
+  return coerceText(value.value || value["@id"]).trim();
 }
 
 // Two postings are the same when every field but the identifier matches and
@@ -106,14 +142,14 @@ function locationText(jobLocation) {
     const address = location?.address;
     if (typeof address === "string" && address.trim()) return address.trim();
     if (!address || typeof address !== "object") continue;
-    const locality = String(address.addressLocality || "").trim();
+    const locality = coerceText(address.addressLocality).trim();
     if (locality.includes(",")) return locality;
     const country =
       typeof address.addressCountry === "object"
         ? address.addressCountry.name
         : address.addressCountry;
     const parts = [locality, address.addressRegion, address.postalCode, country]
-      .map((part) => String(part || "").trim())
+      .map((part) => coerceText(part).trim())
       .filter(Boolean);
     if (parts.length > 0) return [...new Set(parts)].join(", ");
   }
@@ -121,15 +157,20 @@ function locationText(jobLocation) {
 }
 
 function numberText(value) {
-  if (value === null || value === undefined || String(value).trim() === "") return "";
-  const number = Number(value);
+  if (value === null || value === undefined) return "";
+  // Arrays go through the iterative coerceText once. Everything else keeps
+  // String()/Number() semantics, so 0 and false still convert as before.
+  const isArray = Array.isArray(value);
+  const text = isArray ? coerceText(value) : String(value);
+  if (text.trim() === "") return "";
+  const number = Number(isArray ? text : value);
   if (!Number.isFinite(number)) return "";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(number);
 }
 
 function compensationText(baseSalary) {
   if (!baseSalary || typeof baseSalary !== "object") return "";
-  const currency = String(baseSalary.currency || "").toUpperCase();
+  const currency = coerceText(baseSalary.currency).toUpperCase();
   const prefix = currency === "USD" ? "$" : currency ? `${currency} ` : "";
   const value = baseSalary.value;
   if (typeof value === "number" || typeof value === "string") {
@@ -143,21 +184,19 @@ function compensationText(baseSalary) {
   const amount =
     min && max ? `${prefix}${min} to ${prefix}${max}` : `${prefix}${min || max || exact}`;
   if (!min && !max && !exact) return "";
-  const unit = String(value.unitText || "")
-    .trim()
-    .toLowerCase();
+  const unit = coerceText(value.unitText).trim().toLowerCase();
   return unit ? `${amount} per ${unit}` : amount;
 }
 
 function parsedDate(value) {
-  const timestamp = Date.parse(String(value || ""));
+  const timestamp = Date.parse(coerceText(value));
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-export function extractStructuredJobPostings(html = "") {
+export function extractStructuredJobPostings(html = "", probe = null) {
   const normalized = [];
   const index = createStructuredPostingIndex();
-  for (const block of jsonLdBlocks(html)) {
+  for (const block of jsonLdBlocks(html, probe)) {
     let parsed;
     try {
       parsed = JSON.parse(block.trim());
@@ -165,18 +204,28 @@ export function extractStructuredJobPostings(html = "") {
       continue;
     }
     const postings = [];
-    collectJobPostings(parsed, postings);
+    try {
+      collectJobPostings(parsed, postings);
+    } catch {
+      continue;
+    }
     for (const posting of postings) {
-      const entry = {
-        title: String(posting.title || "").trim(),
-        description: normalizeDescription(posting.description),
-        url: String(posting.url || posting["@id"] || "").trim(),
-        identifier: structuredIdentifier(posting.identifier),
-        company: String(posting.hiringOrganization?.name || "").trim(),
-        location: locationText(posting.jobLocation),
-        comp: compensationText(posting.baseSalary),
-        postedAt: parsedDate(posting.datePosted),
-      };
+      let entry;
+      try {
+        entry = {
+          title: coerceText(posting.title).trim(),
+          description: normalizeDescription(posting.description, probe),
+          url: coerceText(posting.url || posting["@id"]).trim(),
+          identifier: structuredIdentifier(posting.identifier),
+          company: coerceText(posting.hiringOrganization?.name).trim(),
+          location: locationText(posting.jobLocation),
+          comp: compensationText(posting.baseSalary),
+          postedAt: parsedDate(posting.datePosted),
+        };
+      } catch {
+        // One malformed posting must not stop the others.
+        continue;
+      }
       if (!entry.title || (!entry.description && !entry.url && !entry.identifier)) continue;
       if (!index.add(entry)) continue;
       normalized.push(entry);
@@ -186,16 +235,18 @@ export function extractStructuredJobPostings(html = "") {
 }
 
 function normalizeIdentityText(value) {
-  return String(value || "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return coerceText(value).replace(/\s+/g, " ").trim();
 }
 
-export function extractJobPageIdentity(html = "") {
+// Reads the whole document. The parser's open-element bookkeeping is O(1) per
+// event, so nesting depth costs nothing and later siblings are still read.
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function extractJobPageIdentity(html = "", probe = null) {
   let active = null;
   let pageTitle = "";
   const headings = [];
-  const parser = new Parser(
+  parseHtmlEvents(
+    html,
     {
       onopentag(name) {
         if (active || (name !== "title" && name !== "h1")) return;
@@ -214,8 +265,7 @@ export function extractJobPageIdentity(html = "") {
         active = null;
       },
     },
-    { decodeEntities: true }
+    probe
   );
-  parser.end(String(html || ""));
   return { pageTitle, headings };
 }
