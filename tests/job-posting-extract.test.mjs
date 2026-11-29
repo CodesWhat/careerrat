@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   coerceText,
+  collectJobPostings,
   createStructuredPostingIndex,
   extractStructuredJobPostings,
 } from "../src/core/intake/job-posting-extract.mjs";
@@ -220,4 +221,95 @@ test("a malformed deep-array posting does not stop a valid sibling", () => {
   const html = [bad, good].map((p) => `<script type="application/ld+json">${p}</script>`).join("");
   const found = extractStructuredJobPostings(html);
   assert.ok(found.some((entry) => entry.title === "Good"));
+});
+
+function ldPage(...postings) {
+  return postings
+    .map((p) => `<script type="application/ld+json">${JSON.stringify(p)}</script>`)
+    .join("");
+}
+
+function posting(title, extra = {}) {
+  return {
+    "@type": "JobPosting",
+    title,
+    description: "Real description",
+    url: `https://example.com/${title}`,
+    ...extra,
+  };
+}
+
+test("a node whose @type can't be read doesn't stop siblings or @graph", () => {
+  const bad = {
+    get "@type"() {
+      throw new Error("unreadable type");
+    },
+    "@graph": [posting("InsideBad")],
+  };
+  const out = [];
+  collectJobPostings([posting("Before"), bad, posting("After")], out);
+  assert.deepEqual(
+    out.map((p) => p.title),
+    ["Before", "InsideBad", "After"]
+  );
+});
+
+test("a deeply nested @type next to valid postings leaves them extracted", () => {
+  const depth = 5000;
+  const deepType = JSON.parse(`${"[".repeat(depth)}"x"${"]".repeat(depth)}`);
+  const found = extractStructuredJobPostings(
+    ldPage([posting("One"), { "@type": deepType, "@graph": [posting("Two")] }, posting("Three")])
+  );
+  assert.deepEqual(
+    found.map((p) => p.title),
+    ["One", "Two", "Three"]
+  );
+});
+
+function compFor(baseSalary) {
+  return extractStructuredJobPostings(ldPage(posting("Pay", { baseSalary })))[0].comp;
+}
+
+test("zero compensation is kept, as it was before this branch", () => {
+  assert.equal(
+    compFor({
+      currency: "USD",
+      value: { minValue: 0, maxValue: 0, unitText: "HOUR" },
+    }),
+    "$0 to $0 per hour"
+  );
+  assert.equal(compFor({ currency: "USD", value: { value: 0, unitText: "HOUR" } }), "$0 per hour");
+  assert.equal(compFor({ currency: "USD", value: 0 }), "$0");
+  assert.equal(compFor({ currency: "USD", value: "0" }), "$0");
+});
+
+test("normal salaries are unchanged", () => {
+  assert.equal(
+    compFor({
+      currency: "USD",
+      value: { minValue: 90000, maxValue: "120000.456", unitText: "YEAR" },
+    }),
+    "$90,000 to $120,000.46 per year"
+  );
+  assert.equal(compFor({ currency: "EUR", value: { value: [5] } }), "EUR 5");
+  assert.equal(compFor({ currency: "USD", value: { value: [1, 2] } }), "");
+  assert.equal(compFor({ currency: "USD", value: { value: "abc" } }), "");
+  assert.equal(compFor({ currency: "USD", value: { value: [] } }), "");
+});
+
+function rawSalaryPage(valueJson) {
+  const body = `{"@type":"JobPosting","title":"Pay","description":"Real description","baseSalary":{"currency":"USD","value":{"value":${valueJson}}}}`;
+  return `<script type="application/ld+json">${body}</script>`;
+}
+
+test("a deep salary array does not overflow and stays linear", () => {
+  const depth = 100000;
+  const started = Date.now();
+  const deep = extractStructuredJobPostings(
+    rawSalaryPage(`${"[".repeat(depth)}7${"]".repeat(depth)}`)
+  );
+  assert.equal(deep[0].comp, "$7");
+  const wide = extractStructuredJobPostings(rawSalaryPage(`[${"[1],".repeat(200000)}[1]]`));
+  assert.equal(wide[0].comp, "");
+  assert.ok(Date.now() - started < 10000);
 });

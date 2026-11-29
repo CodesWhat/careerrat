@@ -63,7 +63,7 @@ function isJobPosting(value) {
 
 // Iterative so deeply nested arrays or @graph chains can't overflow the stack.
 // Visits in document order, same as the recursive walk it replaced.
-function collectJobPostings(root, output) {
+export function collectJobPostings(root, output) {
   const pending = [root];
   while (pending.length > 0) {
     const value = pending.pop();
@@ -72,7 +72,12 @@ function collectJobPostings(root, output) {
       continue;
     }
     if (!value || typeof value !== "object") continue;
-    if (isJobPosting(value)) output.push(value);
+    try {
+      if (isJobPosting(value)) output.push(value);
+    } catch {
+      // A node whose @type can't be read is skipped. Its siblings and @graph
+      // still get walked.
+    }
     if (Array.isArray(value["@graph"])) pending.push(value["@graph"]);
   }
 }
@@ -152,8 +157,13 @@ function locationText(jobLocation) {
 }
 
 function numberText(value) {
-  if (value === null || value === undefined || coerceText(value).trim() === "") return "";
-  const number = Number(value);
+  if (value === null || value === undefined) return "";
+  // Arrays go through the iterative coerceText once. Everything else keeps
+  // String()/Number() semantics, so 0 and false still convert as before.
+  const isArray = Array.isArray(value);
+  const text = isArray ? coerceText(value) : String(value);
+  if (text.trim() === "") return "";
+  const number = Number(isArray ? text : value);
   if (!Number.isFinite(number)) return "";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(number);
 }
