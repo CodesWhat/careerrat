@@ -6,6 +6,8 @@ All notable changes to CareerRat are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.26.3] - 2026-11-29
+
 ### Fixed
 
 - Reading a job page's title and embedded job data, and a job's description text, now takes time linear in the page size however deeply it nests or however many stray closing tags it has. The page is read in full, so nothing after a deeply nested section is skipped, and deeply nested embedded JSON no longer fails. The HTML rules are the same as before and no input-size cap was added.
