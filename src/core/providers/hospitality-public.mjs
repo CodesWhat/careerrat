@@ -114,25 +114,40 @@ function collectJsonLd(html) {
   return blocks;
 }
 
-function jobPostingNodes(value, output = []) {
-  if (Array.isArray(value)) {
-    for (const child of value) jobPostingNodes(child, output);
-    return output;
-  }
-  if (!value || typeof value !== "object") return output;
+function isJobPostingNode(value) {
   const types = Array.isArray(value["@type"]) ? value["@type"] : [value["@type"]];
-  if (types.some((type) => String(type || "").toLowerCase() === "jobposting")) {
-    output.push(value);
+  return types.some((type) => coerceText(type).toLowerCase() === "jobposting");
+}
+
+// Iterative so deeply nested arrays or @graph chains can't overflow the stack,
+// and each node is read on its own: one whose @type throws is skipped while its
+// siblings and @graph still get walked. Visits in document order.
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function jobPostingNodes(root, output = [], probe = null) {
+  const pending = [root];
+  while (pending.length > 0) {
+    if (probe) probe.steps += 1;
+    const value = pending.pop();
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i -= 1) pending.push(value[i]);
+      continue;
+    }
+    if (!value || typeof value !== "object") continue;
+    try {
+      if (isJobPostingNode(value)) output.push(value);
+      if (value["@graph"]) pending.push(value["@graph"]);
+    } catch {
+      // A node whose @type or @graph can't be read is skipped.
+    }
   }
-  if (value["@graph"]) jobPostingNodes(value["@graph"], output);
   return output;
 }
 
-function structuredPostings(html) {
+function structuredPostings(html, probe = null) {
   const postings = [];
   for (const block of collectJsonLd(html)) {
     try {
-      jobPostingNodes(JSON.parse(block.trim()), postings);
+      jobPostingNodes(JSON.parse(block.trim()), postings, probe);
     } catch {
       // A page may contain unrelated malformed analytics JSON. Another valid
       // schema.org block can still describe the posting.
@@ -177,8 +192,8 @@ function extractHcareersApplyDestination(html, detailUrl) {
   return destinations.size === 1 ? [...destinations.values()][0] : null;
 }
 
-function cleanText(value) {
-  return htmlToPlainText(coerceText(value), { blockSeparator: "\n" })
+function cleanText(value, probe = null) {
+  return htmlToPlainText(coerceText(value, probe), { blockSeparator: "\n", probe })
     .replace(/\u00a0/g, " ")
     .split(/\r?\n/u)
     .map((line) => line.replace(/[\t ]+/g, " ").trim())
@@ -249,14 +264,14 @@ function parsedDate(value) {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-function normalizePosting(posting, { url, provider, now, html }) {
+function normalizePosting(posting, { url, provider, now, html, probe }) {
   const validThrough = Date.parse(String(posting?.validThrough || ""));
   if (Number.isFinite(validThrough) && validThrough < now.getTime()) {
     return { status: "expired" };
   }
   const title = String(posting?.title || "").trim();
   const company = String(posting?.hiringOrganization?.name || "").trim();
-  const bodyText = cleanText(posting?.description);
+  const bodyText = cleanText(posting?.description, probe);
   if (!title || !company || bodyText.length < MIN_BODY_CHARS) return { status: "invalid" };
   const applyDestination =
     provider === "hcareers" ? extractHcareersApplyDestination(html, url) : null;
@@ -327,9 +342,9 @@ async function fetchHospitalityBoard(provider, entry = {}, options = {}) {
   const outcomes = await mapWithConcurrency(detailUrls, DETAIL_CONCURRENCY, async (url) => {
     try {
       const html = await fetchText(url, provider, "detail", options);
-      const postings = structuredPostings(html);
+      const postings = structuredPostings(html, options.probe);
       if (postings.length === 0) return { status: "invalid" };
-      return normalizePosting(postings[0], { url, provider, now, html });
+      return normalizePosting(postings[0], { url, provider, now, html, probe: options.probe });
     } catch (error) {
       return { status: "error", error };
     }

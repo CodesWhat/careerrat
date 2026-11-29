@@ -13,6 +13,7 @@ All notable changes to CareerRat are documented here. This project follows
 - Reading a job page's title and embedded job data, and a job's description text, now takes time linear in the page size however deeply it nests or however many stray closing tags it has. The page is read in full, so nothing after a deeply nested section is skipped, and deeply nested embedded JSON no longer fails. The HTML rules are the same as before and no input-size cap was added.
 - Embedded job data with deeply or widely nested arrays in a field like `description` is now read in linear time. Before, a small page could throw and hide a valid posting later on the same page. Each posting is also read on its own now, so one malformed posting can't stop the others.
 - A job posting whose `@type` can't be read no longer hides the valid postings next to it. A salary of `$0` is kept, deep salary arrays are read in linear time, and the hospitality job providers read deeply nested remote descriptions without failing.
+- The hospitality job providers now read embedded job data without recursion, so a deeply nested page or a job node that can't be read no longer stops the detail read, and the other postings on the page still come through.
 
 ## [0.26.2] - 2026-11-29
 

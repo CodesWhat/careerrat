@@ -36,12 +36,14 @@ function jsonLdBlocks(html, probe = null) {
 // stack and gives the same text wherever String() succeeds: elements are
 // joined with commas at every level, null and undefined become "", and
 // anything else goes through String().
-export function coerceText(value) {
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function coerceText(value, probe = null) {
   if (!value) return "";
   if (!Array.isArray(value)) return String(value);
   const parts = [];
   const stack = [{ items: value, next: 0 }];
   while (stack.length > 0) {
+    if (probe) probe.steps += 1;
     const frame = stack[stack.length - 1];
     if (frame.next >= frame.items.length) {
       stack.pop();
@@ -156,31 +158,31 @@ function locationText(jobLocation) {
   return "";
 }
 
-function numberText(value) {
+function numberText(value, probe = null) {
   if (value === null || value === undefined) return "";
   // Arrays go through the iterative coerceText once. Everything else keeps
   // String()/Number() semantics, so 0 and false still convert as before.
   const isArray = Array.isArray(value);
-  const text = isArray ? coerceText(value) : String(value);
+  const text = isArray ? coerceText(value, probe) : String(value);
   if (text.trim() === "") return "";
   const number = Number(isArray ? text : value);
   if (!Number.isFinite(number)) return "";
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(number);
 }
 
-function compensationText(baseSalary) {
+function compensationText(baseSalary, probe = null) {
   if (!baseSalary || typeof baseSalary !== "object") return "";
   const currency = coerceText(baseSalary.currency).toUpperCase();
   const prefix = currency === "USD" ? "$" : currency ? `${currency} ` : "";
   const value = baseSalary.value;
   if (typeof value === "number" || typeof value === "string") {
-    const amount = numberText(value);
+    const amount = numberText(value, probe);
     return amount ? `${prefix}${amount}` : "";
   }
   if (!value || typeof value !== "object") return "";
-  const min = numberText(value.minValue);
-  const max = numberText(value.maxValue);
-  const exact = numberText(value.value);
+  const min = numberText(value.minValue, probe);
+  const max = numberText(value.maxValue, probe);
+  const exact = numberText(value.value, probe);
   const amount =
     min && max ? `${prefix}${min} to ${prefix}${max}` : `${prefix}${min || max || exact}`;
   if (!min && !max && !exact) return "";
@@ -219,7 +221,7 @@ export function extractStructuredJobPostings(html = "", probe = null) {
           identifier: structuredIdentifier(posting.identifier),
           company: coerceText(posting.hiringOrganization?.name).trim(),
           location: locationText(posting.jobLocation),
-          comp: compensationText(posting.baseSalary),
+          comp: compensationText(posting.baseSalary, probe),
           postedAt: parsedDate(posting.datePosted),
         };
       } catch {
