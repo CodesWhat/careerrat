@@ -6,19 +6,24 @@ All notable changes to CareerRat are documented here. This project follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Reading a job page's title and embedded job data, and a job's description text, now takes time linear in the page size however deeply it nests or however many stray closing tags it has. The page is read in full, so nothing after a deeply nested section is skipped, and deeply nested embedded JSON no longer fails. The HTML rules are the same as before and no input-size cap was added.
+- Embedded job data with deeply or widely nested arrays in a field like `description` is now read in linear time. Before, a small page could throw and hide a valid posting later on the same page. Each posting is also read on its own now, so one malformed posting can't stop the others.
+
+## [0.26.2] - 2026-11-29
+
 ### Changed
 
 - The Career Ops provider roll is finished. Three upstream providers are not adopted: `sitemap` (it crawls arbitrary employer sites, which can't be done safely in the provider layer), `wellfound` (its robots.txt disallows part of what the scraper reads, so only the native URL builder stays) and `telegram-channel` (it guesses the employer for each post).
 
 ### Fixed
 
-- Reading a job page's title and embedded job data, and a job's description text, now takes time linear in the page size however deeply it nests or however many stray closing tags it has. The page is read in full, so nothing after a deeply nested section is skipped, and deeply nested embedded JSON no longer fails. The HTML rules are the same as before and no input-size cap was added.
 - The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 - The expired-redirect check on a job page's final URL no longer rescans the URL from every query separator. It reads each part of the URL once.
 - Finding apply buttons on a job page is now linear on odd HTML. Each control's text is gathered once, closing tags find their control without scanning, and a page nested more than 512 levels deep (or 64 controls inside each other) stops being read after the controls found so far.
 - Reading the employer's apply link from a LinkedIn-style `<code id="applyUrl">` element no longer slows down on broken `<code>` markup. The page is scanned forward once.
 - Removing duplicate structured job postings no longer compares each posting with every earlier one. Postings are grouped by their fields, and the rule that a missing identifier never conflicts is unchanged.
-- Embedded job data with deeply or widely nested arrays in a field like `description` is now read in linear time. Before, a small page could throw and hide a valid posting later on the same page. Each posting is also read on its own now, so one malformed posting can't stop the others.
 
 ## [0.26.1] - 2026-11-27
 
