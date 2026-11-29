@@ -249,3 +249,52 @@ test("hcareers falls back to its detail page for unsafe or ambiguous apply desti
     assert.equal(offers[0].capturedUrl, undefined);
   }
 });
+
+function oysterWithDescription(descriptionJson) {
+  const detail = `<!doctype html><html><body><script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "JobPosting",
+    title: "Bartender",
+    hiringOrganization: { "@type": "Organization", name: "Example Hotel" },
+    datePosted: "2026-08-20",
+  }).replace(/\}$/, `,"description":${descriptionJson}}`)}</script></body></html>`;
+  return {
+    fetchImpl: async (url) =>
+      new Response(url === listUrlByProvider.oysterlink ? listHtmlByProvider.oysterlink : detail, {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    resolveHost: async () => PUBLIC_ADDRESS,
+    dispatcherFactory: () => ({ close: async () => {} }),
+    now: new Date("2026-08-27T12:00:00Z"),
+  };
+}
+
+const LONG_BODY = "<p>Serve guests in a high-volume New York bar and keep it running.</p>";
+
+test("a deeply nested remote description still reads and keeps its text", async () => {
+  const depth = 100000;
+  const nested = `${"[".repeat(depth)}${JSON.stringify(LONG_BODY)}${"]".repeat(depth)}`;
+  const started = Date.now();
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    oysterWithDescription(nested)
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(
+    offers[0].bodyText,
+    "Serve guests in a high-volume New York bar and keep it running."
+  );
+  assert.ok(Date.now() - started < 10000);
+});
+
+test("a plain string description comes out as before", async () => {
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    oysterWithDescription(JSON.stringify(`${LONG_BODY}<p>Second line.</p>`))
+  );
+  assert.equal(
+    offers[0].bodyText,
+    "Serve guests in a high-volume New York bar and keep it running.\nSecond line."
+  );
+});
