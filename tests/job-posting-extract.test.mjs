@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  coerceText,
   createStructuredPostingIndex,
   extractStructuredJobPostings,
 } from "../src/core/intake/job-posting-extract.mjs";
@@ -140,4 +141,83 @@ test("extractStructuredJobPostings dedups across JSON-LD blocks", () => {
       ["Other", ""],
     ]
   );
+});
+
+// CR137: field coercion is iterative, not a recursive Array.join.
+function randomNested(rand, depth) {
+  const length = Math.floor(rand() * 4);
+  const items = [];
+  for (let i = 0; i < length; i += 1) {
+    const roll = rand();
+    if (depth > 0 && roll < 0.35) items.push(randomNested(rand, depth - 1));
+    else if (roll < 0.5) items.push(null);
+    else if (roll < 0.6) items.push({ a: 1 });
+    else if (roll < 0.8) items.push(Math.floor(rand() * 100));
+    else items.push(`s${Math.floor(rand() * 10)}`);
+  }
+  return items;
+}
+
+test("coerceText matches String() on random nested arrays", () => {
+  let seed = 12345;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 500; i += 1) {
+    const value = randomNested(rand, 5);
+    assert.equal(coerceText(value), String(value || ""));
+  }
+  for (const value of [
+    null,
+    undefined,
+    0,
+    "",
+    "x",
+    7,
+    true,
+    {},
+    [],
+    [[]],
+    [[], []],
+    [null, [undefined]],
+  ]) {
+    assert.equal(coerceText(value), String(value || ""));
+  }
+});
+
+test("coerceText does linear work on deep and wide arrays", () => {
+  let deep = ["x"];
+  for (let i = 0; i < 100000; i += 1) deep = [deep];
+  assert.equal(coerceText(deep), "x");
+  const wide = Array.from({ length: 200000 }, () => ["a"]);
+  assert.equal(coerceText(wide).length, 200000 * 2 - 1);
+  let steps = 0;
+  const counted = [];
+  for (let i = 0; i < 1000; i += 1) {
+    const item = {
+      toString: () => {
+        steps += 1;
+        return "y";
+      },
+    };
+    counted.push([item, [item]]);
+  }
+  coerceText(counted);
+  assert.equal(steps, 2000);
+});
+
+test("a malformed deep-array posting does not stop a valid sibling", () => {
+  const depth = 5000;
+  const deep = `${"[".repeat(depth)}"x"${"]".repeat(depth)}`;
+  const bad = `{"@type":"JobPosting","title":"Bad","description":${deep},"url":${deep}}`;
+  const good = JSON.stringify({
+    "@type": "JobPosting",
+    title: "Good",
+    description: "Real description",
+    url: "https://example.com/good",
+  });
+  const html = [bad, good].map((p) => `<script type="application/ld+json">${p}</script>`).join("");
+  const found = extractStructuredJobPostings(html);
+  assert.ok(found.some((entry) => entry.title === "Good"));
 });
