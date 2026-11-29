@@ -107,7 +107,23 @@ test("a node whose @type throws is skipped without stopping the walk", () => {
   const found = jobPostingNodes([before, throwing, hostile, after]);
   assert.deepEqual(
     found.map((node) => node.title),
-    ["Before", "After"]
+    ["Before", "In graph", "After"]
+  );
+});
+
+test("a node whose @type can't be coerced still has its @graph walked", () => {
+  const valid = { "@type": "JobPosting", title: "Valid" };
+  const root = JSON.parse(`{"@type":{"toString":null},"@graph":[${JSON.stringify(valid)}]}`);
+  assert.deepEqual(jobPostingNodes(root), [root["@graph"][0]]);
+});
+
+test("a posting whose @type is deeply wrapped arrays is found", () => {
+  const depth = 25000;
+  const raw = `{"@type":${"[".repeat(depth)}"JobPosting"${"]".repeat(depth)},"title":"Deep type"}`;
+  const found = jobPostingNodes(JSON.parse(raw));
+  assert.deepEqual(
+    found.map((node) => node.title),
+    ["Deep type"]
   );
 });
 
@@ -127,6 +143,7 @@ test("a deep array or @graph chain does not overflow and does linear work", () =
   };
   const small = stepsFor(25000);
   const large = stepsFor(100000);
+  assert.ok(large >= 100000, `walk steps ${large} below the nesting depth`);
   assert.ok(large <= 2 * 100000 + 10, `walk steps ${large}`);
   assert.ok(large <= small * 4 * 1.1, `walk steps grew ${small} -> ${large}`);
 });

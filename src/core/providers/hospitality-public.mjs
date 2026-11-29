@@ -135,9 +135,14 @@ export function jobPostingNodes(root, output = [], probe = null) {
     if (!value || typeof value !== "object") continue;
     try {
       if (isJobPostingNode(value)) output.push(value);
+    } catch {
+      // A node whose @type can't be read is skipped. Its siblings and @graph
+      // still get walked.
+    }
+    try {
       if (value["@graph"]) pending.push(value["@graph"]);
     } catch {
-      // A node whose @type or @graph can't be read is skipped.
+      // An unreadable @graph is skipped.
     }
   }
   return output;

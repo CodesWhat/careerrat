@@ -315,6 +315,7 @@ test("a deep salary array does not overflow and does linear work", () => {
   };
   const small = stepsFor(25000);
   const large = stepsFor(100000);
+  assert.ok(large >= 100000, `deep steps ${large} below the nesting depth`);
   assert.ok(large <= 100000 * 8, `deep steps ${large}`);
   assert.ok(large <= small * 4 * 1.1, `deep steps grew ${small} -> ${large}`);
 
@@ -326,6 +327,16 @@ test("a deep salary array does not overflow and does linear work", () => {
   };
   const wideSmall = wideSteps(50000);
   const wideLarge = wideSteps(200000);
+  assert.ok(wideLarge >= 200000, `wide steps ${wideLarge} below the element count`);
   assert.ok(wideLarge <= 200000 * 8, `wide steps ${wideLarge}`);
   assert.ok(wideLarge <= wideSmall * 4 * 1.1, `wide steps grew ${wideSmall} -> ${wideLarge}`);
+});
+
+test("a posting whose @type is 25,000 nested arrays is still extracted", () => {
+  const depth = 25000;
+  const typeJson = `${"[".repeat(depth)}"JobPosting"${"]".repeat(depth)}`;
+  const body = `{"@type":${typeJson},"title":"Deep type","description":"Real description"}`;
+  const found = extractStructuredJobPostings(`<script type="application/ld+json">${body}</script>`);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].title, "Deep type");
 });

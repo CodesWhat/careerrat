@@ -8,7 +8,7 @@ All notable changes to CareerRat are documented here. This project follows
 
 ### Fixed
 
-- The hospitality job providers now read embedded job data without recursion, so a deeply nested page or a job node that can't be read no longer stops the detail read, and the other postings on the page still come through.
+- The hospitality job providers now read embedded job data without recursion, so a deeply nested page or a job node with an unreadable `@type` no longer stops the detail read. Its `@graph` children and the other postings on the page still come through.
 
 ## [0.26.3] - 2026-11-29
 

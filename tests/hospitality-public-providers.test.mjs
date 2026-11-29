@@ -289,6 +289,7 @@ test("a deeply nested remote description still reads and keeps its text", async 
   };
   const small = await run(25000);
   const large = await run(100000);
+  assert.ok(large >= 100000, `description steps ${large} below the nesting depth`);
   assert.ok(large <= 100000 * 8, `description steps ${large}`);
   assert.ok(large <= small * 4 * 1.1, `description steps grew ${small} -> ${large}`);
 });
@@ -302,4 +303,43 @@ test("a plain string description comes out as before", async () => {
     offers[0].bodyText,
     "Serve guests in a high-volume New York bar and keep it running.\nSecond line."
   );
+});
+
+function oysterWithRawJsonLd(rawJson) {
+  const detail = `<!doctype html><html><body><script type="application/ld+json">${rawJson}</script></body></html>`;
+  return {
+    fetchImpl: async (url) =>
+      new Response(url === listUrlByProvider.oysterlink ? listHtmlByProvider.oysterlink : detail, {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    resolveHost: async () => PUBLIC_ADDRESS,
+    dispatcherFactory: () => ({ close: async () => {} }),
+    now: new Date("2026-08-27T12:00:00Z"),
+  };
+}
+
+const RAW_POSTING = `{"@type":"JobPosting","title":"Bartender","hiringOrganization":{"@type":"Organization","name":"Example Hotel"},"datePosted":"2026-08-20","description":${JSON.stringify(LONG_BODY)}}`;
+
+test("a node with an unreadable @type still yields the posting in its @graph", async () => {
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    oysterWithRawJsonLd(`{"@type":{"toString":null},"@graph":[${RAW_POSTING}]}`)
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].title, "Bartender");
+});
+
+test("a posting whose @type is 25,000 nested arrays is still extracted", async () => {
+  const depth = 25000;
+  const raw = RAW_POSTING.replace(
+    '"@type":"JobPosting"',
+    `"@type":${"[".repeat(depth)}"JobPosting"${"]".repeat(depth)}`
+  );
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    oysterWithRawJsonLd(raw)
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].title, "Bartender");
 });
