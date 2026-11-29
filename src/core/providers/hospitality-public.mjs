@@ -114,25 +114,45 @@ function collectJsonLd(html) {
   return blocks;
 }
 
-function jobPostingNodes(value, output = []) {
-  if (Array.isArray(value)) {
-    for (const child of value) jobPostingNodes(child, output);
-    return output;
-  }
-  if (!value || typeof value !== "object") return output;
+function isJobPostingNode(value) {
   const types = Array.isArray(value["@type"]) ? value["@type"] : [value["@type"]];
-  if (types.some((type) => String(type || "").toLowerCase() === "jobposting")) {
-    output.push(value);
+  return types.some((type) => coerceText(type).toLowerCase() === "jobposting");
+}
+
+// Iterative so deeply nested arrays or @graph chains can't overflow the stack,
+// and each node is read on its own: one whose @type throws is skipped while its
+// siblings and @graph still get walked. Visits in document order.
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function jobPostingNodes(root, output = [], probe = null) {
+  const pending = [root];
+  while (pending.length > 0) {
+    if (probe) probe.steps += 1;
+    const value = pending.pop();
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i -= 1) pending.push(value[i]);
+      continue;
+    }
+    if (!value || typeof value !== "object") continue;
+    try {
+      if (isJobPostingNode(value)) output.push(value);
+    } catch {
+      // A node whose @type can't be read is skipped. Its siblings and @graph
+      // still get walked.
+    }
+    try {
+      if (value["@graph"]) pending.push(value["@graph"]);
+    } catch {
+      // An unreadable @graph is skipped.
+    }
   }
-  if (value["@graph"]) jobPostingNodes(value["@graph"], output);
   return output;
 }
 
-function structuredPostings(html) {
+function structuredPostings(html, probe = null) {
   const postings = [];
   for (const block of collectJsonLd(html)) {
     try {
-      jobPostingNodes(JSON.parse(block.trim()), postings);
+      jobPostingNodes(JSON.parse(block.trim()), postings, probe);
     } catch {
       // A page may contain unrelated malformed analytics JSON. Another valid
       // schema.org block can still describe the posting.
@@ -177,8 +197,8 @@ function extractHcareersApplyDestination(html, detailUrl) {
   return destinations.size === 1 ? [...destinations.values()][0] : null;
 }
 
-function cleanText(value) {
-  return htmlToPlainText(coerceText(value), { blockSeparator: "\n" })
+function cleanText(value, probe = null) {
+  return htmlToPlainText(coerceText(value, probe), { blockSeparator: "\n", probe })
     .replace(/\u00a0/g, " ")
     .split(/\r?\n/u)
     .map((line) => line.replace(/[\t ]+/g, " ").trim())
@@ -249,14 +269,30 @@ function parsedDate(value) {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-function normalizePosting(posting, { url, provider, now, html }) {
+// The page-wide compensation scan reads the whole document, so it runs at most
+// once per page however many matched postings get tried.
+// `probe.pageScans` is an optional counter that tests use to check that.
+function createPageCompensation(html, probe) {
+  let computed = false;
+  let value = "";
+  return () => {
+    if (!computed) {
+      if (probe) probe.pageScans = (probe.pageScans || 0) + 1;
+      value = compensationFromDescription(cleanText(html));
+      computed = true;
+    }
+    return value;
+  };
+}
+
+function normalizePosting(posting, { url, provider, now, html, probe, pageCompensation }) {
   const validThrough = Date.parse(String(posting?.validThrough || ""));
   if (Number.isFinite(validThrough) && validThrough < now.getTime()) {
     return { status: "expired" };
   }
   const title = String(posting?.title || "").trim();
   const company = String(posting?.hiringOrganization?.name || "").trim();
-  const bodyText = cleanText(posting?.description);
+  const bodyText = cleanText(posting?.description, probe);
   if (!title || !company || bodyText.length < MIN_BODY_CHARS) return { status: "invalid" };
   const applyDestination =
     provider === "hcareers" ? extractHcareersApplyDestination(html, url) : null;
@@ -271,7 +307,7 @@ function normalizePosting(posting, { url, provider, now, html }) {
       comp:
         compensationText(posting.baseSalary) ||
         compensationFromDescription(bodyText) ||
-        compensationFromDescription(cleanText(html)),
+        pageCompensation(),
       bodyText,
       bodyPartial: false,
       ...(parsedDate(posting.datePosted) ? { postedAt: parsedDate(posting.datePosted) } : {}),
@@ -327,9 +363,33 @@ async function fetchHospitalityBoard(provider, entry = {}, options = {}) {
   const outcomes = await mapWithConcurrency(detailUrls, DETAIL_CONCURRENCY, async (url) => {
     try {
       const html = await fetchText(url, provider, "detail", options);
-      const postings = structuredPostings(html);
+      const postings = structuredPostings(html, options.probe);
       if (postings.length === 0) return { status: "invalid" };
-      return normalizePosting(postings[0], { url, provider, now, html });
+      // The first match that normalizes to a live posting wins, so an
+      // incomplete or expired earlier match can't hide a complete one on the
+      // same page. With none live, expired beats an error beats invalid.
+      const pageCompensation = createPageCompensation(html, options.probe);
+      let sawExpired = false;
+      let firstError = null;
+      for (const posting of postings) {
+        try {
+          const outcome = normalizePosting(posting, {
+            url,
+            provider,
+            now,
+            html,
+            probe: options.probe,
+            pageCompensation,
+          });
+          if (outcome.status === "live") return outcome;
+          if (outcome.status === "expired") sawExpired = true;
+        } catch (error) {
+          firstError ||= error;
+        }
+      }
+      if (sawExpired) return { status: "expired" };
+      if (firstError) return { status: "error", error: firstError };
+      return { status: "invalid" };
     } catch (error) {
       return { status: "error", error };
     }
