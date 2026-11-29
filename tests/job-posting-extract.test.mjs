@@ -298,8 +298,8 @@ test("normal salaries are unchanged", () => {
   assert.equal(compFor({ currency: "USD", value: { value: [] } }), "");
 });
 
-function rawSalaryPage(valueJson) {
-  const body = `{"@type":"JobPosting","title":"Pay","description":"Real description","baseSalary":{"currency":"USD","value":{"value":${valueJson}}}}`;
+function rawSalaryPage(valueJson, field = "value") {
+  const body = `{"@type":"JobPosting","title":"Pay","description":"Real description","baseSalary":{"currency":"USD","value":{"${field}":${valueJson}}}}`;
   return `<script type="application/ld+json">${body}</script>`;
 }
 
@@ -340,3 +340,22 @@ test("a posting whose @type is 25,000 nested arrays is still extracted", () => {
   assert.equal(found.length, 1);
   assert.equal(found[0].title, "Deep type");
 });
+
+for (const field of ["minValue", "maxValue"]) {
+  test(`a deep ${field} array does not overflow and does linear work`, () => {
+    const stepsFor = (depth) => {
+      const probe = { steps: 0 };
+      const found = extractStructuredJobPostings(
+        rawSalaryPage(`${"[".repeat(depth)}7${"]".repeat(depth)}`, field),
+        probe
+      );
+      assert.equal(found[0].comp, "$7");
+      return probe.steps;
+    };
+    const small = stepsFor(25000);
+    const large = stepsFor(100000);
+    assert.ok(large >= 100000, `${field} steps ${large} below the nesting depth`);
+    assert.ok(large <= 100000 * 8, `${field} steps ${large}`);
+    assert.ok(large <= small * 4 * 1.1, `${field} steps grew ${small} -> ${large}`);
+  });
+}

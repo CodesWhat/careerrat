@@ -127,23 +127,41 @@ test("a posting whose @type is deeply wrapped arrays is found", () => {
   );
 });
 
-test("a deep array or @graph chain does not overflow and does linear work", () => {
-  const stepsFor = (depth) => {
+function deepWalkTest(name, build, expectedTitle) {
+  test(name, () => {
+    const stepsFor = (depth) => {
+      const probe = { steps: 0 };
+      const found = jobPostingNodes(build(depth), [], probe);
+      assert.deepEqual(
+        found.map((node) => node.title),
+        [expectedTitle]
+      );
+      return probe.steps;
+    };
+    const small = stepsFor(25000);
+    const large = stepsFor(100000);
+    assert.ok(large >= 100000, `walk steps ${large} below the nesting depth`);
+    assert.ok(large <= 2 * 100000 + 10, `walk steps ${large}`);
+    assert.ok(large <= small * 4 * 1.1, `walk steps grew ${small} -> ${large}`);
+  });
+}
+
+deepWalkTest(
+  "a deep array chain does not overflow and does linear work",
+  (depth) => {
     let nested = { "@type": "JobPosting", title: "Deep" };
     for (let i = 0; i < depth; i += 1) nested = [nested];
+    return nested;
+  },
+  "Deep"
+);
+
+deepWalkTest(
+  "a deep @graph chain does not overflow and does linear work",
+  (depth) => {
     let graph = { "@type": "JobPosting", title: "Graph" };
     for (let i = 0; i < depth; i += 1) graph = { "@graph": graph };
-    const probe = { steps: 0 };
-    const found = jobPostingNodes([nested, graph], [], probe);
-    assert.deepEqual(
-      found.map((node) => node.title),
-      ["Deep", "Graph"]
-    );
-    return probe.steps;
-  };
-  const small = stepsFor(25000);
-  const large = stepsFor(100000);
-  assert.ok(large >= 100000, `walk steps ${large} below the nesting depth`);
-  assert.ok(large <= 2 * 100000 + 10, `walk steps ${large}`);
-  assert.ok(large <= small * 4 * 1.1, `walk steps grew ${small} -> ${large}`);
-});
+    return graph;
+  },
+  "Graph"
+);

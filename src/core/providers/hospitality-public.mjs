@@ -349,7 +349,25 @@ async function fetchHospitalityBoard(provider, entry = {}, options = {}) {
       const html = await fetchText(url, provider, "detail", options);
       const postings = structuredPostings(html, options.probe);
       if (postings.length === 0) return { status: "invalid" };
-      return normalizePosting(postings[0], { url, provider, now, html, probe: options.probe });
+      // The first match that normalizes to a posting wins, so an incomplete
+      // earlier match can't hide a complete one on the same page.
+      let firstError = null;
+      for (const posting of postings) {
+        try {
+          const outcome = normalizePosting(posting, {
+            url,
+            provider,
+            now,
+            html,
+            probe: options.probe,
+          });
+          if (outcome.status !== "invalid") return outcome;
+        } catch (error) {
+          firstError ||= error;
+        }
+      }
+      if (firstError) return { status: "error", error: firstError };
+      return { status: "invalid" };
     } catch (error) {
       return { status: "error", error };
     }

@@ -343,3 +343,62 @@ test("a posting whose @type is 25,000 nested arrays is still extracted", async (
   assert.equal(offers.length, 1);
   assert.equal(offers[0].title, "Bartender");
 });
+
+test("an incomplete first match doesn't hide a complete posting in a later block", async () => {
+  const incomplete = `{"@type":{"toString":null},"@graph":[{"@type":"JobPosting"}]}`;
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    oysterWithRawJsonLd(`${incomplete}</script><script type="application/ld+json">${RAW_POSTING}`)
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].title, "Bartender");
+});
+
+// One fixture per probe source, so a probe that stops counting fails the test
+// that depends on it instead of hiding behind the others.
+async function stepsForRaw(rawJson) {
+  const probe = { steps: 0 };
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    { ...oysterWithRawJsonLd(rawJson), probe }
+  );
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].title, "Bartender");
+  assert.equal(
+    offers[0].bodyText,
+    "Serve guests in a high-volume New York bar and keep it running."
+  );
+  return probe.steps;
+}
+
+for (const [name, wrap] of [
+  ["array", (depth) => [`${"[".repeat(depth)}`, `${"]".repeat(depth)}`]],
+  ["@graph", (depth) => [`${'{"@graph":'.repeat(depth)}`, `${"}".repeat(depth)}`]],
+]) {
+  test(`a deep ${name} chain around the posting is walked in linear steps`, async () => {
+    const stepsFor = (depth) => {
+      const [open, close] = wrap(depth);
+      return stepsForRaw(`${open}${RAW_POSTING}${close}`);
+    };
+    const small = await stepsFor(20000);
+    const large = await stepsFor(40000);
+    assert.ok(large >= 40000, `walk steps ${large} below the nesting depth`);
+    assert.ok(large <= 40000 * 8, `walk steps ${large}`);
+    assert.ok(large <= small * 4 * 1.1, `walk steps grew ${small} -> ${large}`);
+  });
+}
+
+test("a deeply nested description body is read in linear steps", async () => {
+  const stepsFor = (depth) =>
+    stepsForRaw(
+      RAW_POSTING.replace(
+        JSON.stringify(LONG_BODY),
+        JSON.stringify(`${"<div>".repeat(depth)}${LONG_BODY}${"</div>".repeat(depth)}`)
+      )
+    );
+  const small = await stepsFor(20000);
+  const large = await stepsFor(40000);
+  assert.ok(large >= 40000, `body steps ${large} below the nesting depth`);
+  assert.ok(large <= 40000 * 8, `body steps ${large}`);
+  assert.ok(large <= small * 4 * 1.1, `body steps grew ${small} -> ${large}`);
+});
