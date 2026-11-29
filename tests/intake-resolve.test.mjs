@@ -1843,6 +1843,40 @@ test("plain aggregator page: keeps its job body but hands application work to an
   assert.match(result.bodyText, /Build reliable distributed systems/);
 });
 
+test("embedded apply-link extraction parses the base URL once however many candidates there are", async () => {
+  const aggregatorUrl = "https://remotevibecodingjobs.com/jobs/acme-staff-engineer";
+  const applicationUrl = "https://www.linkedin.com/jobs/view/1234567890";
+  const countBaseParses = async (relativeCandidates) => {
+    const noise = Array.from(
+      { length: relativeCandidates },
+      () => '{"applyUrl":"/jobs/acme-staff-engineer"}'
+    ).join("");
+    const html = `<html><body><h1>Staff Engineer</h1><p>${"Build reliable distributed systems and platform tooling. ".repeat(20)}</p><script>${noise}{"applyUrl":"${applicationUrl}"}</script></body></html>`;
+    const RealURL = URL;
+    let asBase = 0;
+    globalThis.URL = class CountingURL extends RealURL {
+      constructor(input, base) {
+        if (typeof base === "string" && base === aggregatorUrl) asBase += 1;
+        super(input, base);
+      }
+    };
+    try {
+      const result = await resolveJobUrl(aggregatorUrl, {
+        fetchImpl: async () => htmlResponse(html, { finalUrl: aggregatorUrl }),
+        resolveHost: publicResolver,
+      });
+      assert.equal(result.url, applicationUrl);
+    } finally {
+      globalThis.URL = RealURL;
+    }
+    return asBase;
+  };
+
+  const few = await countBaseParses(2);
+  const many = await countBaseParses(60);
+  assert.equal(many, few, "base is parsed once, not once per candidate");
+});
+
 test("LinkedIn public page: resolves the employer link from the hidden externalApply wrapper", async () => {
   const linkedinUrl = "https://www.linkedin.com/jobs/view/4123456789";
   const employerUrl = "https://careers.example-employer.com/jobs/staff-engineer/apply";

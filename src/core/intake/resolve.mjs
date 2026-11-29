@@ -908,6 +908,9 @@ function extractEmbeddedApplicationUrl(html, baseUrl) {
     .replace(/\\\//g, "/")
     .replace(/\\"/g, '"');
   const current = normalizeComparableUrl(baseUrl);
+  // Parse the base once; resolving each candidate against a string base would
+  // reparse it every time.
+  const source = new URL(baseUrl);
   const destinations = new Map();
   const wrapped = new Set();
   // LinkedIn's public page carries the employer's link in a hidden
@@ -918,9 +921,9 @@ function extractEmbeddedApplicationUrl(html, baseUrl) {
   ].map((match) => match[1]);
   for (const value of rawValues) {
     try {
-      const unwrapped = unwrapLinkedInExternalApply(new URL(value, baseUrl).href);
+      const unwrapped = unwrapLinkedInExternalApply(new URL(value, source).href);
       if (unwrapped) wrapped.add(unwrapped);
-      const candidate = new URL(unwrapped || value, baseUrl);
+      const candidate = new URL(unwrapped || value, source);
       if (
         (candidate.protocol !== "http:" && candidate.protocol !== "https:") ||
         candidate.username ||
@@ -940,7 +943,6 @@ function extractEmbeddedApplicationUrl(html, baseUrl) {
   const candidate = [...destinations.values()][0];
   const validated = validatePublicHttpUrl(candidate);
   if (!validated.ok) return null;
-  const source = new URL(baseUrl);
   const sameOrigin = candidate.origin === source.origin;
   const knownApplicationHost =
     Boolean(hostnameToPortal(candidate.href)) || platformForHost(candidate.hostname) === "linkedin";
