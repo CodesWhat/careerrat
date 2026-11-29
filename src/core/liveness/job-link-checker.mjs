@@ -94,14 +94,49 @@ export function htmlToText(html = "", probe = null) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-export function extractApplyControlsFromHtml(html = "") {
+// Bounds on the control extractor. Real pages nest a few dozen elements and
+// a handful of controls; past these the parse stops and keeps what it has, so
+// stray closers never scan a huge open-tag stack and nested controls never
+// copy a page's text once per ancestor.
+export const MAX_PARSE_DEPTH = 512;
+export const MAX_ACTIVE_CONTROLS = 64;
+
+// `probe` is an optional { steps, maxDepth } counter that tests use to bound
+// the work.
+export function extractApplyControlsFromHtml(html = "", probe = null) {
   let visibleText = "";
   let ignoredDepth = 0;
+  let depth = 0;
+  let aborted = false;
+  // Text is stored once, as chunks; a control's text is the chunks seen
+  // between its open and close, joined when it closes.
+  const textChunks = [];
   const activeControls = [];
+  // Open controls by element name, as indexes into activeControls, so a close
+  // tag finds its control without scanning the stack.
+  const activeByName = new Map();
   const controls = [];
+
+  const finish = (control) => {
+    control.text = textChunks.slice(control.chunkStart).join("");
+    if (probe) probe.steps += textChunks.length - control.chunkStart + 1;
+    controls.push(control);
+  };
+
   const parser = new Parser(
     {
       onopentag(name, attributes) {
+        if (aborted) return;
+        if (probe) {
+          probe.steps += 1;
+          probe.maxDepth = Math.max(probe.maxDepth ?? 0, depth + 1);
+        }
+        depth += 1;
+        if (depth > MAX_PARSE_DEPTH) {
+          aborted = true;
+          parser.pause();
+          return;
+        }
         if (ignoredDepth > 0) {
           ignoredDepth += 1;
           return;
@@ -133,33 +168,51 @@ export function extractApplyControlsFromHtml(html = "") {
             .filter(Boolean)
             .join(" "),
           text: "",
+          chunkStart: textChunks.length,
         };
-        activeControls.push(control);
         if (name === "input") {
           controls.push(control);
-          activeControls.pop();
+          return;
         }
+        if (activeControls.length >= MAX_ACTIVE_CONTROLS) {
+          aborted = true;
+          parser.pause();
+          return;
+        }
+        let indexes = activeByName.get(name);
+        if (!indexes) {
+          indexes = [];
+          activeByName.set(name, indexes);
+        }
+        indexes.push(activeControls.length);
+        activeControls.push(control);
       },
       ontext(text) {
-        if (ignoredDepth > 0) return;
+        if (aborted || ignoredDepth > 0) return;
+        if (probe) probe.steps += 1;
         visibleText += text;
-        for (const control of activeControls) control.text += text;
+        if (activeControls.length > 0) textChunks.push(text);
       },
       onclosetag(name) {
+        if (aborted) return;
+        if (probe) probe.steps += 1;
+        depth -= 1;
         if (ignoredDepth > 0) {
           ignoredDepth -= 1;
           return;
         }
         visibleText += " ";
-        const index = activeControls.findLastIndex((control) => control.name === name);
-        if (index < 0) return;
-        controls.push(...activeControls.splice(index));
+        const indexes = activeByName.get(name);
+        if (!indexes || indexes.length === 0) return;
+        const removed = activeControls.splice(indexes[indexes.length - 1]);
+        for (const control of removed) activeByName.get(control.name).pop();
+        for (const control of removed) finish(control);
       },
     },
     { decodeEntities: true }
   );
   parser.end(String(html || ""));
-  controls.push(...activeControls);
+  for (const control of activeControls) finish(control);
 
   const primaryEnd = primaryPostingText(visibleText).length;
   return controls

@@ -10,7 +10,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { hydrateJobOffer, resolveJobUrl } from "../src/core/intake/resolve.mjs";
+import {
+  embeddedApplyCodeMatches,
+  hydrateJobOffer,
+  resolveJobUrl,
+} from "../src/core/intake/resolve.mjs";
 
 function jsonResponse(body, { status = 200 } = {}) {
   return {
@@ -2041,4 +2045,97 @@ test("hydrateJobOffer: a failed fetch reads as unreachable, not as a posting-ide
   assert.equal(hydrated.bodyFetchUnreachable, true);
   assert.doesNotMatch(hydrated.bodyFetchReason, /does not identify/);
   assert.match(hydrated.bodyFetchReason, /reach/);
+});
+
+// CR136: the old regex, kept as the reference the forward scan must match.
+const REFERENCE_APPLY_CODE =
+  /<code[^>]*\bid=["']applyUrl["'][^>]*>\s*(?:<!--)?\s*["']?([^"'<>\s]+)/gi;
+
+function referenceApplyCodeValues(html) {
+  return [...html.matchAll(REFERENCE_APPLY_CODE)].map((match) => match[1]);
+}
+
+function applyCodeValues(html, probe = null) {
+  return embeddedApplyCodeMatches(html, probe).map((match) => match[1]);
+}
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test("embeddedApplyCodeMatches matches the old regex on hand cases", () => {
+  for (const html of [
+    "",
+    '<code id="applyUrl"><!--"https://a.test/x"--></code>',
+    "<code id='applyUrl'>https://a.test/y</code>",
+    '<CODE class="x" ID="APPLYURL"> <!-- "https://a.test/z',
+    '<code id="applyUrl">   </code><code id="applyUrl">https://a.test/second</code>',
+    '<code <code <code id="applyUrl">https://a.test/nested</code>',
+    '<codeid="applyUrl">https://a.test/no-boundary</code>',
+    '<codex id="applyUrl">https://a.test/longer-name</code>',
+    '<code id="other">https://a.test/other</code>',
+    '<code id="applyUrl"',
+    '<code id="applyUrl">"<',
+    '<code\nid="applyUrl"\n>\n"https://a.test/lines"',
+    '<code data-id="applyUrl">https://a.test/data</code>',
+  ]) {
+    assert.deepEqual(applyCodeValues(html), referenceApplyCodeValues(html), html);
+  }
+});
+
+test("embeddedApplyCodeMatches matches the old regex on seeded random markup", () => {
+  const tokens = [
+    "<code",
+    "<CODE",
+    ' id="applyUrl"',
+    " id='applyUrl'",
+    ' id="x"',
+    ">",
+    "<",
+    "<!--",
+    "-->",
+    '"',
+    "'",
+    " ",
+    "\n",
+    "https://a.test/p",
+    "word",
+    "</code>",
+  ];
+  const random = seededRandom(0x136d);
+  for (let n = 0; n < 5000; n += 1) {
+    const length = 1 + Math.floor(random() * 14);
+    let html = "";
+    for (let k = 0; k < length; k += 1) html += tokens[Math.floor(random() * tokens.length)];
+    assert.deepEqual(applyCodeValues(html), referenceApplyCodeValues(html), html);
+  }
+});
+
+test("embeddedApplyCodeMatches does a bounded amount of scanning on adversarial input", () => {
+  for (const unit of [
+    "<code ",
+    '<code id="applyUrl" ',
+    "<code>x",
+    '<code id="applyUrl">   ',
+    '<code id="applyUrl">\u00a0',
+    "<code><code ",
+  ]) {
+    for (const n of [300, 20000]) {
+      const html = unit.repeat(n);
+      const probe = { steps: 0 };
+      const found = applyCodeValues(html, probe);
+      if (n <= 300) assert.deepEqual(found, referenceApplyCodeValues(html));
+      assert.ok(
+        probe.steps <= 4 * html.length + 4,
+        `${JSON.stringify(unit)} x${n} took ${probe.steps} steps for ${html.length} chars`
+      );
+    }
+  }
 });
