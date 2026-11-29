@@ -256,10 +256,11 @@ test("a node whose @type can't be read doesn't stop siblings or @graph", () => {
 
 test("a deeply nested @type next to valid postings leaves them extracted", () => {
   const depth = 5000;
-  const deepType = JSON.parse(`${"[".repeat(depth)}"x"${"]".repeat(depth)}`);
-  const found = extractStructuredJobPostings(
-    ldPage([posting("One"), { "@type": deepType, "@graph": [posting("Two")] }, posting("Three")])
-  );
+  // Built as raw JSON text: JSON.stringify on a 5000-deep array overflows Linux's stack.
+  const deepType = `${"[".repeat(depth)}"x"${"]".repeat(depth)}`;
+  const item = (title) => JSON.stringify(posting(title));
+  const page = `[${item("One")},{"@type":${deepType},"@graph":[${item("Two")}]},${item("Three")}]`;
+  const found = extractStructuredJobPostings(`<script type="application/ld+json">${page}</script>`);
   assert.deepEqual(
     found.map((p) => p.title),
     ["One", "Two", "Three"]
