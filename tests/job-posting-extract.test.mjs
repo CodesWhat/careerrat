@@ -303,14 +303,29 @@ function rawSalaryPage(valueJson) {
   return `<script type="application/ld+json">${body}</script>`;
 }
 
-test("a deep salary array does not overflow and stays linear", () => {
-  const depth = 100000;
-  const started = Date.now();
-  const deep = extractStructuredJobPostings(
-    rawSalaryPage(`${"[".repeat(depth)}7${"]".repeat(depth)}`)
-  );
-  assert.equal(deep[0].comp, "$7");
-  const wide = extractStructuredJobPostings(rawSalaryPage(`[${"[1],".repeat(200000)}[1]]`));
-  assert.equal(wide[0].comp, "");
-  assert.ok(Date.now() - started < 10000);
+test("a deep salary array does not overflow and does linear work", () => {
+  const stepsFor = (depth) => {
+    const probe = { steps: 0 };
+    const deep = extractStructuredJobPostings(
+      rawSalaryPage(`${"[".repeat(depth)}7${"]".repeat(depth)}`),
+      probe
+    );
+    assert.equal(deep[0].comp, "$7");
+    return probe.steps;
+  };
+  const small = stepsFor(25000);
+  const large = stepsFor(100000);
+  assert.ok(large <= 100000 * 8, `deep steps ${large}`);
+  assert.ok(large <= small * 4 * 1.1, `deep steps grew ${small} -> ${large}`);
+
+  const wideSteps = (count) => {
+    const probe = { steps: 0 };
+    const wide = extractStructuredJobPostings(rawSalaryPage(`[${"[1],".repeat(count)}[1]]`), probe);
+    assert.equal(wide[0].comp, "");
+    return probe.steps;
+  };
+  const wideSmall = wideSteps(50000);
+  const wideLarge = wideSteps(200000);
+  assert.ok(wideLarge <= 200000 * 8, `wide steps ${wideLarge}`);
+  assert.ok(wideLarge <= wideSmall * 4 * 1.1, `wide steps grew ${wideSmall} -> ${wideLarge}`);
 });

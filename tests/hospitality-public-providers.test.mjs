@@ -273,19 +273,24 @@ function oysterWithDescription(descriptionJson) {
 const LONG_BODY = "<p>Serve guests in a high-volume New York bar and keep it running.</p>";
 
 test("a deeply nested remote description still reads and keeps its text", async () => {
-  const depth = 100000;
-  const nested = `${"[".repeat(depth)}${JSON.stringify(LONG_BODY)}${"]".repeat(depth)}`;
-  const started = Date.now();
-  const offers = await fetchOysterLink(
-    { url: listUrlByProvider.oysterlink },
-    oysterWithDescription(nested)
-  );
-  assert.equal(offers.length, 1);
-  assert.equal(
-    offers[0].bodyText,
-    "Serve guests in a high-volume New York bar and keep it running."
-  );
-  assert.ok(Date.now() - started < 10000);
+  const run = async (depth) => {
+    const nested = `${"[".repeat(depth)}${JSON.stringify(LONG_BODY)}${"]".repeat(depth)}`;
+    const probe = { steps: 0 };
+    const offers = await fetchOysterLink(
+      { url: listUrlByProvider.oysterlink },
+      { ...oysterWithDescription(nested), probe }
+    );
+    assert.equal(offers.length, 1);
+    assert.equal(
+      offers[0].bodyText,
+      "Serve guests in a high-volume New York bar and keep it running."
+    );
+    return probe.steps;
+  };
+  const small = await run(25000);
+  const large = await run(100000);
+  assert.ok(large <= 100000 * 8, `description steps ${large}`);
+  assert.ok(large <= small * 4 * 1.1, `description steps grew ${small} -> ${large}`);
 });
 
 test("a plain string description comes out as before", async () => {
