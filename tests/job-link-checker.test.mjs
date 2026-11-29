@@ -308,6 +308,24 @@ test("htmlToText does a bounded amount of scanning on adversarial input", () => 
   }
 });
 
+test("htmlToText terminator scan stays linear for many unterminated closers", () => {
+  for (const name of ["script", "style"]) {
+    for (const n of [2000, 20000]) {
+      // One valid opener, then many complete "</name" prefixes and no ">".
+      const html = `<${name}>x${`</${name}`.repeat(n)}`;
+      const probe = { steps: 0 };
+      htmlToText(html, probe);
+      // The closer and terminator scans must actually run over the input...
+      assert.ok(probe.steps >= html.length, `${name} x${n} scanned only ${probe.steps} steps`);
+      // ...and a quadratic closer regex would be in the hundreds of millions.
+      assert.ok(
+        probe.steps <= 12 * html.length,
+        `${name} x${n} took ${probe.steps} steps for ${html.length} chars`
+      );
+    }
+  }
+});
+
 test("htmlToText wall-clock smoke check on adversarial input", () => {
   const html = "<script>x</scr ".repeat(100000);
   const start = process.hrtime.bigint();
