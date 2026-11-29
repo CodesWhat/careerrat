@@ -841,6 +841,64 @@ async function resolvePlainFetch({
   };
 }
 
+const CODE_OPEN = /<code/gi;
+const APPLY_ID_ATTRIBUTE = /\bid=["']applyUrl["']/i;
+const WHITESPACE = /\s/;
+const VALUE_STOP = /["'<>\s]/;
+
+// \s*(?:<!--)?\s*["']?([^"'<>\s]+) as one forward scan from `from`. Returns
+// { value, end } or null.
+function codeValueAt(input, from, probe) {
+  let i = from;
+  const skipSpace = () => {
+    while (i < input.length && WHITESPACE.test(input[i])) {
+      i += 1;
+      if (probe) probe.steps += 1;
+    }
+  };
+  skipSpace();
+  if (input.startsWith("<!--", i)) i += 4;
+  skipSpace();
+  if (input[i] === '"' || input[i] === "'") i += 1;
+  const valueStart = i;
+  while (i < input.length && !VALUE_STOP.test(input[i])) {
+    i += 1;
+    if (probe) probe.steps += 1;
+  }
+  return i > valueStart ? { value: input.slice(valueStart, i), end: i } : null;
+}
+
+// Same matches as /<code[^>]*\bid=["']applyUrl["'][^>]*>\s*(?:<!--)?\s*["']?([^"'<>\s]+)/gi
+// without the retries. Every "<code" before the same ">" shares one tag span,
+// so only the first needs checking, and a failed tag span is never read again.
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function embeddedApplyCodeMatches(html, probe = null) {
+  const input = String(html || "");
+  const matches = [];
+  let position = 0;
+  while (position < input.length) {
+    CODE_OPEN.lastIndex = position;
+    const open = CODE_OPEN.exec(input);
+    if (!open) break;
+    const close = input.indexOf(">", open.index + 5);
+    if (probe) probe.steps += close === -1 ? input.length - position : close + 1 - position;
+    if (close === -1) break;
+    // Start one character early so \b sees the "e" of "code" like the old regex did.
+    const tagSpan = input.slice(open.index + 4, close);
+    if (probe) probe.steps += tagSpan.length;
+    if (APPLY_ID_ATTRIBUTE.test(tagSpan)) {
+      const found = codeValueAt(input, close + 1, probe);
+      if (found) {
+        matches.push([null, found.value]);
+        position = found.end;
+        continue;
+      }
+    }
+    position = close + 1;
+  }
+  return matches;
+}
+
 function extractEmbeddedApplicationUrl(html, baseUrl) {
   const normalized = String(html || "")
     .replace(/&quot;/gi, '"')
@@ -850,21 +908,22 @@ function extractEmbeddedApplicationUrl(html, baseUrl) {
     .replace(/\\\//g, "/")
     .replace(/\\"/g, '"');
   const current = normalizeComparableUrl(baseUrl);
+  // Parse the base once; resolving each candidate against a string base would
+  // reparse it every time.
+  const source = new URL(baseUrl);
   const destinations = new Map();
   const wrapped = new Set();
   // LinkedIn's public page carries the employer's link in a hidden
   // <code id="applyUrl"> element, wrapped as /jobs/view/externalApply/<id>?url=...
   const rawValues = [
     ...normalized.matchAll(/["'](?:applyUrl|applicationUrl)["']\s*:\s*["']([^"']+)["']/gi),
-    ...normalized.matchAll(
-      /<code[^>]*\bid=["']applyUrl["'][^>]*>\s*(?:<!--)?\s*["']?([^"'<>\s]+)/gi
-    ),
+    ...embeddedApplyCodeMatches(normalized),
   ].map((match) => match[1]);
   for (const value of rawValues) {
     try {
-      const unwrapped = unwrapLinkedInExternalApply(new URL(value, baseUrl).href);
+      const unwrapped = unwrapLinkedInExternalApply(new URL(value, source).href);
       if (unwrapped) wrapped.add(unwrapped);
-      const candidate = new URL(unwrapped || value, baseUrl);
+      const candidate = new URL(unwrapped || value, source);
       if (
         (candidate.protocol !== "http:" && candidate.protocol !== "https:") ||
         candidate.username ||
@@ -884,7 +943,6 @@ function extractEmbeddedApplicationUrl(html, baseUrl) {
   const candidate = [...destinations.values()][0];
   const validated = validatePublicHttpUrl(candidate);
   if (!validated.ok) return null;
-  const source = new URL(baseUrl);
   const sameOrigin = candidate.origin === source.origin;
   const knownApplicationHost =
     Boolean(hostnameToPortal(candidate.href)) || platformForHost(candidate.hostname) === "linkedin";
