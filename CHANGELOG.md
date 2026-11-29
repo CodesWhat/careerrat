@@ -12,6 +12,7 @@ All notable changes to CareerRat are documented here. This project follows
 
 ### Fixed
 
+- Reading a job page's title and embedded job data no longer slows down on deeply nested markup. Job data blocks are found with one forward scan, and the page parse stops at a nesting depth no real page reaches.
 - The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 - The expired-redirect check on a job page's final URL no longer rescans the URL from every query separator. It reads each part of the URL once.
 - Finding apply buttons on a job page is now linear on odd HTML. Each control's text is gathered once, closing tags find their control without scanning, and a page nested more than 512 levels deep (or 64 controls inside each other) stops being read after the controls found so far.
@@ -48,7 +49,6 @@ All notable changes to CareerRat are documented here. This project follows
 
 ### Fixed
 
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
