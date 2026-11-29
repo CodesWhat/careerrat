@@ -47,9 +47,6 @@ All notable changes to CareerRat are documented here. This project follows
 - New job sources: Aldi Nord, Apple, BWI, Bulldogjob, Deel, Bolt, Dover, Paylocity, Polymer, RedRover, Notion careers pages and JazzHR. Each reads a public careers board.
 - New job sources: Atlassian, Factorial, HiringRoom, Generalist World, GermanTechJobs, Startup Jobs, the Python.org job board, Prevue APS, HiBob, InHire, Remote.com and AppliTrack. Each reads a public careers board.
 
-### Fixed
-
-
 ### Changed
 
 - Docs and the public roadmap now say CareerRat is a terminal product. The README status block, the browser workspace page, the architecture notes, the QA ledger, the code signing policy and the security policy's supported versions (0.26.x) are updated. A new guard test keeps the browser and desktop product from coming back.
@@ -95,10 +92,6 @@ All notable changes to CareerRat are documented here. This project follows
 
 ## [0.25.2] - 2026-11-23
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - CI no longer repeats a pull request's checks when it merges into a dev branch, and pull request runs cancel when a newer commit lands but main runs don't.
@@ -114,10 +107,6 @@ All notable changes to CareerRat are documented here. This project follows
 - Disposing an agent pane right after it starts now also stops the child when its process group hasn't formed yet, so the test run can't hang on a surviving child.
 
 ## [0.25.1] - 2026-11-21
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -160,10 +149,6 @@ All notable changes to CareerRat are documented here. This project follows
 
 ## [0.24.4] - 2026-11-17
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Titles you save in a secondary role bucket now score the same as your primary titles, so a "Staff UI Engineer" you listed is no longer cut for falling below a "Staff Frontend Engineer" target. Titles that only share a generic word like "engineer" still score lower.
@@ -199,10 +184,6 @@ All notable changes to CareerRat are documented here. This project follows
 
 ## [0.24.1] - 2026-11-04
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - The website and docs use the terminal workspace's Nord palette, compact borders and monospace details. The homepage leads with the workspace and install commands, and the social preview matches.
@@ -220,10 +201,6 @@ All notable changes to CareerRat are documented here. This project follows
 - `careerrat recruiter-check` flags outreach that looks fake: a sender domain that doesn't match the company, no public posting, a request for payment, or a request to run code.
 - `careerrat rules` turns your corrections into writing rules. Undo removes a rule.
 - Indeed is used through its official connector when it's already connected. CareerRat doesn't scrape it.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -307,10 +284,6 @@ All notable changes to CareerRat are documented here. This project follows
 - `careerrat doctor` and the scan summary say when your targeting has no related
   titles or commute cities, which lowers recall for workspaces set up on older
   versions. Run search setup to add related titles.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -468,10 +441,6 @@ All notable changes to CareerRat are documented here. This project follows
 - `careerrat doctor` reports an unreadable AI settings file, and counts plugins as
   verified rather than runnable.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Browser capabilities are on by default and can be turned off individually.
@@ -496,10 +465,6 @@ All notable changes to CareerRat are documented here. This project follows
   the current setting.
 - When CareerRat doesn't press Submit, it says why and hands you the form.
 - The job thread shows "What was sent" after an automatic submit.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -526,10 +491,6 @@ All notable changes to CareerRat are documented here. This project follows
   for you to check and submit, or a saved role you can start applying to. Once
   you have applications, it asks you to paste rejections, interview invites,
   offers or recruiter feedback so they shape later searches.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -571,10 +532,6 @@ All notable changes to CareerRat are documented here. This project follows
 - DOCX conversion keeps the app responsive, stops stalled or cancelled converter
   processes, and preserves completed files when an export fails.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Refreshed the README highlights, application and scheduling guides, public
@@ -601,10 +558,6 @@ All notable changes to CareerRat are documented here. This project follows
   fit, kept apart from people you've actually talked to. Contacts now show
   where they came from, such as LinkedIn.
 - Activity entries tied to a job open that job when clicked.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -643,10 +596,6 @@ All notable changes to CareerRat are documented here. This project follows
   two supported engines, what each readiness check looks for, and what
   happens when an installed engine is too old.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Workday postings are keyed by their requisition id the same way in search
@@ -674,10 +623,6 @@ All notable changes to CareerRat are documented here. This project follows
   conflict instead of hiding a removal.
 
 ## [0.18.1] - 2026-09-03
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -730,10 +675,6 @@ All notable changes to CareerRat are documented here. This project follows
   audit trail. This is internal groundwork only; no bundled plugin changes
   candidate-facing behavior yet.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - The website's feature cards and how-it-works copy are now shorter, plainer
@@ -785,10 +726,6 @@ All notable changes to CareerRat are documented here. This project follows
 - Candidate setup and Profile now include an annual-cash worksheet for hourly
   and tipped or shift-based compensation. CareerRat keeps the original pay
   inputs while deriving a comparable annual floor for search and evaluation.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -844,10 +781,6 @@ from npm should update before running anything else.
   a package carrying a `.careerrat/` tree, not just the two older top-level
   directory names.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - `careerrat init` and `careerrat start` print the resolved data root, so where
@@ -871,10 +804,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
 - The workspace visual test pins a ready engine instead of asking the host
   which AI CLIs are installed, so it passes on a machine that has none.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Release evidence records an AI runtime's path relative to the home directory
@@ -885,10 +814,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
   happens to match one cannot trip the release-safety guard.
 
 ## [0.16.6] - 2026-08-28
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -921,10 +846,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
 
 ## [0.16.5] - 2026-08-27
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Guided AI installation now shows trusted setup phases and recovery actions instead of streaming npm, shell, authentication, path, or stack output into the app.
@@ -949,10 +870,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
 - Signed Mac releases now update inside CareerRat. The app checks the atomic DMG, updater ZIP, and `latest-mac.yml` release feed, shows download progress, and waits for an explicit **Restart and install** before closing local services and applying the update.
 - A one-time, non-modal GitHub star card can appear after the first successful search with matches. It never interrupts setup, empty searches, failed searches, or browser-only use.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Recoverable failures now explain what happened in plain English and tell the candidate exactly what to do next. Raw database paths, parser text, provider output, HTTP bookkeeping, and process details stay in logs instead of the interface.
@@ -976,10 +893,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
 - The release pipeline passed Apple signing, notarization, stapling, Gatekeeper, packaged launch, and a native signed 0.16.3-to-0.16.4 update. `careerrat@latest`, the Homebrew cask, and careerrat.com are live at 0.16.4; the installed app reports 0.16.4 and its own update check reports current.
 
 ## [0.16.3] - 2026-08-26
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1009,10 +922,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
 
 - A Mac with no supported AI tool now gets a plain-English Claude setup path inside CareerRat. It explains the paid-plan requirement, links to Scott's disclosed Claude referral, runs Anthropic's official native installer in an in-app progress console, walks the user through browser sign-in, and checks automatically until Claude Code is ready.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Empty first run now recommends one beginner path instead of showing a zero-runtime warning, a disabled interview action, and duplicate install cards. Codex remains available under “I already use another AI tool.”
@@ -1029,10 +938,6 @@ cask update. Everything listed under 0.16.6 ships here, plus the fixes below.
 - Real browser QA at the desktop layout covered the beginner screen, the collapsed Codex path, the in-app installer console, and the successful recheck transition into a ready Claude engine.
 
 ## [0.16.1] - 2026-08-25
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1054,10 +959,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 - Claude Code and Codex are the only supported v0.16 product runtime choices. CareerRat invokes either installed CLI directly through an app-owned adapter, uses the same workflows and durable state for both, and never falls back to another provider. Other detected CLIs remain diagnostic until they pass the full product boundary and packaged acceptance matrix.
 - Job search now combines deterministic job boards with bounded AI discovery, saves full job descriptions and source receipts, respects country-wide remote and New York City hybrid targeting, and reconciles overlapping results into one durable job.
 - The desktop and website include the new CareerRat wordmark, favicon, and social sharing image. The Windows x64 installer passes build, install, launch, export, and uninstall QA; a public signed Windows asset remains blocked because SignPath Foundation signing requires project reputation CareerRat does not yet have.
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1098,10 +999,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 - Browser-backed mail, message, relationship, LinkedIn, and ATS-status workflows now share retained supervised sessions with explicit two-factor, CAPTCHA, retry, and final-submit handoffs.
 - The public website has been rebuilt in the new visual system with the selected `CR.` website favicon, while the desktop app uses the stacked Career/Rat wordmark icon.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Candidate location policy now distinguishes worldwide remote, country-scoped remote, and local hybrid or on-site markets end to end across onboarding, discovery, prompts, scanning, settings, and generated agent context.
@@ -1123,10 +1020,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 - Job, recruiter, and research conversations are durable threads that survive navigation and restart. Multi-job work runs as a resumable mission, Deep ingest has its own thread and grounded review flow, and mock interviews stay attached to the job that prompted them.
 - The complete bundled skill catalog now ships with the desktop app and runs through visible conversations, including sourcing, evaluation, tailoring, application preparation, communications, research, interview work, and outcome learning.
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Résumé-first onboarding is conversational: drop a résumé or start talking, watch the candidate profile fill in beside the conversation, and open a focused section editor only when something needs correction.
@@ -1138,10 +1031,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 
 - Four new job sources: Job Bank Canada, MyCareersFuture Singapore, Senjob for Senegal, and Yourator for Taiwan. CareerRat now implements all 77 public providers in its pinned source snapshot, and the doctor command derives its provider count from the manifest so the number can never go stale again (#200).
 - Job descriptions for Greenhouse, Recruitee, and SmartRecruiters listings now load from each posting's detail endpoint during a sweep, so triage sees real posting text instead of an empty body (#199).
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1162,19 +1051,11 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 
 ## [0.12.2] - 2026-08-22
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - careerrat.com now leads with the chat: the whole page describes CareerRat as a free Mac app you talk to, with the AI underneath framed as "bring your own AI" instead of CLI plumbing. The engine section shows a Settings-style card instead of a fake terminal, the privacy section says "Everything lives on your Mac" instead of "self-host it", and the npm command left the hero for the install section. The app screenshots now sit in a flat framed window with the site's chrome dots so they no longer blend into the page background (#194).
 
 ## [0.12.1] - 2026-08-22
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1189,10 +1070,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 - Every published release now includes a software bill of materials, a standard SPDX file listing exactly which packages and versions CareerRat is built from, attached as `careerrat-<version>-sbom.spdx.json`. Security tools can read it to check a release against known vulnerabilities without installing anything (#154).
 - A new quality check exercises every AI-produced verdict shape end to end: it runs the real evaluate-job, coach-gaps, search triage, and company-health prompts against a fictional demo candidate through your installed AI CLI and verifies each reply comes back in exactly the structure the app expects. Malformed AI output gets caught by a script run instead of by a real job seeker mid-search (#172).
 - Publishing a desktop release is now a single tag push. CI builds, signs, notarizes, and staples the app, uploads the installer to the GitHub release, and publishes the release once the installer is confirmed present. The Homebrew tap then picks up the published release on its own, so no manual step remains between tagging a version and users being able to download or `brew install` it (#150, #151, #152).
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1245,10 +1122,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 - Ask now recognizes compensation questions more reliably instead of falling back to a general answer (#116).
 - The desktop update check no longer races with app startup (#110).
 
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
-
 ### Changed
 
 - Em dashes are out of CareerRat's own copy, across the CLI, the app, and the settings screens (#119, #120, #121).
@@ -1269,10 +1142,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 ### Fixed
 
 - A broken test on main is fixed, and the test now checks the shape of a dependency pin instead of one exact version, so routine dependency bumps stop breaking it (#102).
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
@@ -1298,10 +1167,6 @@ signed, notarized, and stapled macOS release is public with its SBOM.
 - Ask can check for new LinkedIn and Wellfound messages the same way, with a count of LinkedIn threads specifically waiting on a reply (#69).
 - Ask can now stage suggested edits to your LinkedIn profile and let you approve or reject each one individually from a before/after card. Nothing is ever written back to LinkedIn from the app; approving a suggestion only marks it ready (#68).
 - The website (careerrat.com and the docs) now has privacy-respecting, cookieless analytics so the team can see aggregate traffic without tracking individuals; no personal or candidate data is involved (#82).
-
-### Fixed
-
-- The "N jobs found" listing-page check on a job page no longer slows down on a long run of digits. It reads each run once.
 
 ### Changed
 
