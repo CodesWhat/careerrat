@@ -345,7 +345,7 @@ test("a posting whose @type is 25,000 nested arrays is still extracted", async (
 });
 
 test("an incomplete first match doesn't hide a complete posting in a later block", async () => {
-  const incomplete = `{"@type":{"toString":null},"@graph":[{"@type":"JobPosting"}]}`;
+  const incomplete = `{"@type":{"toString":null},"@graph":[{"@type":"JobPosting","validThrough":"2026-08-26"}]}`;
   const offers = await fetchOysterLink(
     { url: listUrlByProvider.oysterlink },
     oysterWithRawJsonLd(`${incomplete}</script><script type="application/ld+json">${RAW_POSTING}`)
@@ -401,4 +401,39 @@ test("a deeply nested description body is read in linear steps", async () => {
   assert.ok(large >= 40000, `body steps ${large} below the nesting depth`);
   assert.ok(large <= 40000 * 8, `body steps ${large}`);
   assert.ok(large <= small * 4 * 1.1, `body steps grew ${small} -> ${large}`);
+});
+
+test("the page-wide compensation scan runs once however many matches are tried", async () => {
+  const noSalary = RAW_POSTING.replace(
+    '"datePosted":"2026-08-20"',
+    '"datePosted":{"toString":null}'
+  );
+  for (const count of [16, 64]) {
+    const probe = { steps: 0 };
+    const rejected = Array.from({ length: count }, () => noSalary).join(",");
+    const offers = await fetchOysterLink(
+      { url: listUrlByProvider.oysterlink },
+      { ...oysterWithRawJsonLd(`[${rejected},${RAW_POSTING}]`), probe }
+    );
+    assert.equal(offers.length, 1);
+    assert.equal(offers[0].title, "Bartender");
+    assert.ok(probe.pageScans >= 1, `page scans ${probe.pageScans}`);
+    assert.ok(probe.pageScans <= 1, `page scans ${probe.pageScans} for ${count} matches`);
+  }
+});
+
+test("a lone expired posting is still expired, and a live later one wins over it", async () => {
+  const expired = RAW_POSTING.replace(
+    '"datePosted":"2026-08-20"',
+    '"datePosted":"2026-08-20","validThrough":"2026-08-26"'
+  );
+  assert.deepEqual(
+    await fetchOysterLink({ url: listUrlByProvider.oysterlink }, oysterWithRawJsonLd(expired)),
+    []
+  );
+  const offers = await fetchOysterLink(
+    { url: listUrlByProvider.oysterlink },
+    oysterWithRawJsonLd(`[${expired},${RAW_POSTING}]`)
+  );
+  assert.equal(offers.length, 1);
 });

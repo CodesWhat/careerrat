@@ -269,7 +269,23 @@ function parsedDate(value) {
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
-function normalizePosting(posting, { url, provider, now, html, probe }) {
+// The page-wide compensation scan reads the whole document, so it runs at most
+// once per page however many matched postings get tried.
+// `probe.pageScans` is an optional counter that tests use to check that.
+function createPageCompensation(html, probe) {
+  let computed = false;
+  let value = "";
+  return () => {
+    if (!computed) {
+      if (probe) probe.pageScans = (probe.pageScans || 0) + 1;
+      value = compensationFromDescription(cleanText(html));
+      computed = true;
+    }
+    return value;
+  };
+}
+
+function normalizePosting(posting, { url, provider, now, html, probe, pageCompensation }) {
   const validThrough = Date.parse(String(posting?.validThrough || ""));
   if (Number.isFinite(validThrough) && validThrough < now.getTime()) {
     return { status: "expired" };
@@ -291,7 +307,7 @@ function normalizePosting(posting, { url, provider, now, html, probe }) {
       comp:
         compensationText(posting.baseSalary) ||
         compensationFromDescription(bodyText) ||
-        compensationFromDescription(cleanText(html)),
+        pageCompensation(),
       bodyText,
       bodyPartial: false,
       ...(parsedDate(posting.datePosted) ? { postedAt: parsedDate(posting.datePosted) } : {}),
@@ -349,8 +365,11 @@ async function fetchHospitalityBoard(provider, entry = {}, options = {}) {
       const html = await fetchText(url, provider, "detail", options);
       const postings = structuredPostings(html, options.probe);
       if (postings.length === 0) return { status: "invalid" };
-      // The first match that normalizes to a posting wins, so an incomplete
-      // earlier match can't hide a complete one on the same page.
+      // The first match that normalizes to a live posting wins, so an
+      // incomplete or expired earlier match can't hide a complete one on the
+      // same page. With none live, expired beats an error beats invalid.
+      const pageCompensation = createPageCompensation(html, options.probe);
+      let sawExpired = false;
       let firstError = null;
       for (const posting of postings) {
         try {
@@ -360,12 +379,15 @@ async function fetchHospitalityBoard(provider, entry = {}, options = {}) {
             now,
             html,
             probe: options.probe,
+            pageCompensation,
           });
-          if (outcome.status !== "invalid") return outcome;
+          if (outcome.status === "live") return outcome;
+          if (outcome.status === "expired") sawExpired = true;
         } catch (error) {
           firstError ||= error;
         }
       }
+      if (sawExpired) return { status: "expired" };
       if (firstError) return { status: "error", error: firstError };
       return { status: "invalid" };
     } catch (error) {
