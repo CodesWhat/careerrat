@@ -3,10 +3,23 @@
 // publishing would succeed. The private sentinel list is required here, not
 // skipped, because v0.26.0 passed a skipping pre-tag run and then failed publish.
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { npmCommand } from "./lib/npm-invocation.mjs";
+import { distTagForVersion } from "./lib/release-dist-tag.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const env = { ...process.env, CAREERRAT_PERSONAL_SENTINELS_REQUIRED: "1" };
+
+const version = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8")
+).version;
+const distTag = distTagForVersion(version);
+
+// npm steps go through npmCommand so the npm that launched this script (the
+// corepack-pinned one under `corepack npm run release:pretag`) is the one used.
+const publishDryRun = npmCommand(["publish", "--dry-run", "--ignore-scripts", "--tag", distTag]);
+const packedSmoke = npmCommand(["run", "smoke:packed-install"]);
 
 const steps = [
   [
@@ -20,8 +33,8 @@ const steps = [
       "tests/release-safety.test.mjs",
     ],
   ],
-  ["publish dry run", "npm", ["publish", "--dry-run", "--ignore-scripts"]],
-  ["packed-install smoke", "npm", ["run", "smoke:packed-install"]],
+  ["publish dry run", publishDryRun.file, publishDryRun.args],
+  ["packed-install smoke", packedSmoke.file, packedSmoke.args],
 ];
 
 for (const [name, command, args] of steps) {
