@@ -62,17 +62,42 @@ function structuredIdentifier(value) {
   return String(value.value || value["@id"] || "").trim();
 }
 
-function sameStructuredPosting(left, right) {
-  const sameContent =
-    left.title === right.title &&
-    left.description === right.description &&
-    left.url === right.url &&
-    left.company === right.company &&
-    left.location === right.location &&
-    left.comp === right.comp &&
-    left.postedAt === right.postedAt;
-  if (!sameContent) return false;
-  return !left.identifier || !right.identifier || left.identifier === right.identifier;
+// Two postings are the same when every field but the identifier matches and
+// the identifiers don't conflict (a missing identifier never conflicts). The
+// index groups kept postings by those fields, so a new posting needs one Map
+// lookup plus a Set check instead of a comparison with every earlier entry.
+// `probe` is an optional { steps } counter that tests use to bound the work.
+export function createStructuredPostingIndex(probe = null) {
+  const groups = new Map();
+  return {
+    // Returns true and records the posting, or false when it duplicates one.
+    add(entry) {
+      if (probe) probe.steps += 1;
+      const key = JSON.stringify([
+        entry.title,
+        entry.description,
+        entry.url,
+        entry.company,
+        entry.location,
+        entry.comp,
+        entry.postedAt,
+      ]);
+      let group = groups.get(key);
+      if (!group) {
+        group = { hasUnidentified: false, identifiers: new Set() };
+        groups.set(key, group);
+      } else if (
+        !entry.identifier ||
+        group.hasUnidentified ||
+        group.identifiers.has(entry.identifier)
+      ) {
+        return false;
+      }
+      if (entry.identifier) group.identifiers.add(entry.identifier);
+      else group.hasUnidentified = true;
+      return true;
+    },
+  };
 }
 
 function locationText(jobLocation) {
@@ -131,6 +156,7 @@ function parsedDate(value) {
 
 export function extractStructuredJobPostings(html = "") {
   const normalized = [];
+  const index = createStructuredPostingIndex();
   for (const block of jsonLdBlocks(html)) {
     let parsed;
     try {
@@ -152,7 +178,7 @@ export function extractStructuredJobPostings(html = "") {
         postedAt: parsedDate(posting.datePosted),
       };
       if (!entry.title || (!entry.description && !entry.url && !entry.identifier)) continue;
-      if (normalized.some((existing) => sameStructuredPosting(existing, entry))) continue;
+      if (!index.add(entry)) continue;
       normalized.push(entry);
     }
   }

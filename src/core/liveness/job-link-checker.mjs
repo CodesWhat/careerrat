@@ -5,23 +5,138 @@ import { APPLY_PATTERNS, classifyLiveness, primaryPostingText } from "./liveness
 
 const LIVENESS_MAX_BYTES = 1024 * 1024;
 
-export function htmlToText(html = "") {
-  return String(html)
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script[^>]*>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style[^>]*>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const isWordCode = (code) =>
+  (code >= 48 && code <= 57) ||
+  (code >= 65 && code <= 90) ||
+  code === 95 ||
+  (code >= 97 && code <= 122);
+
+// ASCII case-insensitive compare of a fixed-width lowercase word at index i.
+function matchesAt(input, i, word) {
+  if (i + word.length > input.length) return false;
+  for (let k = 0; k < word.length; k += 1) {
+    let code = input.charCodeAt(i + k);
+    if (code >= 65 && code <= 90) code += 32;
+    if (code !== word.charCodeAt(k)) return false;
+  }
+  return true;
 }
 
-export function extractApplyControlsFromHtml(html = "") {
+// indexOf that records how far it scanned, so tests can bound total work.
+function find(input, needle, from, probe) {
+  const at = input.indexOf(needle, from);
+  if (probe) probe.steps += (at === -1 ? input.length : at + 1) - from + 1;
+  return at;
+}
+
+// Drops every <name ...> ... </name ...> block, like
+// /<name\b[^>]*>[\s\S]*?<\/name[^>]*>/gi. The first failed attempt means every
+// later one fails too (a later closer can only sit further right), so the
+// scan stops there. The closer search is a forward-only fixed-width scan.
+function stripBlocks(input, name, probe) {
+  const open = `<${name}`;
+  const close = `</${name}`;
+  const parts = [];
+  let textStart = 0;
+  let i = find(input, "<", 0, probe);
+  while (i !== -1) {
+    if (matchesAt(input, i, open) && !isWordCode(input.charCodeAt(i + open.length))) {
+      const gt = find(input, ">", i + open.length, probe);
+      if (gt === -1) break;
+      let closer = find(input, "</", gt + 1, probe);
+      while (closer !== -1 && !matchesAt(input, closer, close)) {
+        closer = find(input, "</", closer + 1, probe);
+      }
+      if (closer === -1) break;
+      const end = find(input, ">", closer + close.length, probe);
+      if (end === -1) break;
+      parts.push(input.slice(textStart, i), " ");
+      textStart = end + 1;
+      i = find(input, "<", textStart, probe);
+      continue;
+    }
+    i = find(input, "<", i + 1, probe);
+  }
+  if (parts.length === 0) return input;
+  parts.push(input.slice(textStart));
+  return parts.join("");
+}
+
+// Replaces every <[^>]+> with a space. A "<" followed by ">" or the end is
+// left alone; once no ">" remains nothing further can match.
+function stripTags(input, probe) {
+  const parts = [];
+  let textStart = 0;
+  let i = find(input, "<", 0, probe);
+  while (i !== -1) {
+    if (i + 1 < input.length && input.charCodeAt(i + 1) !== 62) {
+      const gt = find(input, ">", i + 1, probe);
+      if (gt === -1) break;
+      parts.push(input.slice(textStart, i), " ");
+      textStart = gt + 1;
+      i = find(input, "<", textStart, probe);
+      continue;
+    }
+    i = find(input, "<", i + 1, probe);
+  }
+  if (parts.length === 0) return input;
+  parts.push(input.slice(textStart));
+  return parts.join("");
+}
+
+// Same output as the old chain of regex replaces (script blocks, then style
+// blocks, then every other tag), each pass in linear time. `probe` is an
+// optional { steps } counter that tests use to bound the work.
+export function htmlToText(html = "", probe = null) {
+  let text = stripBlocks(String(html), "script", probe);
+  text = stripBlocks(text, "style", probe);
+  text = stripTags(text, probe);
+  return text.replace(/\s+/g, " ").trim();
+}
+
+// Bounds on the control extractor. Real pages nest a few dozen elements and
+// a handful of controls; past these the parse stops and keeps what it has, so
+// stray closers never scan a huge open-tag stack and nested controls never
+// copy a page's text once per ancestor.
+export const MAX_PARSE_DEPTH = 512;
+export const MAX_ACTIVE_CONTROLS = 64;
+
+// `probe` is an optional { steps, maxDepth } counter that tests use to bound
+// the work.
+export function extractApplyControlsFromHtml(html = "", probe = null) {
   let visibleText = "";
   let ignoredDepth = 0;
+  let depth = 0;
+  let aborted = false;
+  // Text is stored once, as chunks; a control's text is the chunks seen
+  // between its open and close, joined when it closes.
+  const textChunks = [];
   const activeControls = [];
+  // Open controls by element name, as indexes into activeControls, so a close
+  // tag finds its control without scanning the stack.
+  const activeByName = new Map();
   const controls = [];
+
+  const finish = (control) => {
+    control.text = textChunks.slice(control.chunkStart).join("");
+    if (probe) probe.steps += textChunks.length - control.chunkStart + 1;
+    controls.push(control);
+  };
+
   const parser = new Parser(
     {
       onopentag(name, attributes) {
+        if (aborted) return;
+        if (probe) {
+          probe.steps += 1;
+          probe.maxDepth = Math.max(probe.maxDepth ?? 0, depth + 1);
+        }
+        depth += 1;
+        if (depth > MAX_PARSE_DEPTH) {
+          aborted = true;
+          parser.pause();
+          return;
+        }
         if (ignoredDepth > 0) {
           ignoredDepth += 1;
           return;
@@ -53,33 +168,51 @@ export function extractApplyControlsFromHtml(html = "") {
             .filter(Boolean)
             .join(" "),
           text: "",
+          chunkStart: textChunks.length,
         };
-        activeControls.push(control);
         if (name === "input") {
           controls.push(control);
-          activeControls.pop();
+          return;
         }
+        if (activeControls.length >= MAX_ACTIVE_CONTROLS) {
+          aborted = true;
+          parser.pause();
+          return;
+        }
+        let indexes = activeByName.get(name);
+        if (!indexes) {
+          indexes = [];
+          activeByName.set(name, indexes);
+        }
+        indexes.push(activeControls.length);
+        activeControls.push(control);
       },
       ontext(text) {
-        if (ignoredDepth > 0) return;
+        if (aborted || ignoredDepth > 0) return;
+        if (probe) probe.steps += 1;
         visibleText += text;
-        for (const control of activeControls) control.text += text;
+        if (activeControls.length > 0) textChunks.push(text);
       },
       onclosetag(name) {
+        if (aborted) return;
+        if (probe) probe.steps += 1;
+        depth -= 1;
         if (ignoredDepth > 0) {
           ignoredDepth -= 1;
           return;
         }
         visibleText += " ";
-        const index = activeControls.findLastIndex((control) => control.name === name);
-        if (index < 0) return;
-        controls.push(...activeControls.splice(index));
+        const indexes = activeByName.get(name);
+        if (!indexes || indexes.length === 0) return;
+        const removed = activeControls.splice(indexes[indexes.length - 1]);
+        for (const control of removed) activeByName.get(control.name).pop();
+        for (const control of removed) finish(control);
       },
     },
     { decodeEntities: true }
   );
   parser.end(String(html || ""));
-  controls.push(...activeControls);
+  for (const control of activeControls) finish(control);
 
   const primaryEnd = primaryPostingText(visibleText).length;
   return controls
