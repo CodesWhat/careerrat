@@ -1,15 +1,19 @@
 name: security-dast
 
-# DAST: ZAP baseline (passive-only) scan against the live production site.
-# careerrat.com is a static-export site (static tier) — there is no server-side
-# app to exercise, so this deliberately stays passive-only (spider + passive
-# rules). No active/full scan against production, ever.
+# DAST: ZAP baseline (passive-only) scan of the static export built and served
+# inside this job on 127.0.0.1. It never targets a deployed site (fleet rule
+# 2026-11-30). The site is a static export with no server-side app to exercise,
+# so the scan stays passive (spider + passive rules).
 #
-# Advisory, not gating: this scans the deployed site on a schedule (and on
-# demand), not a PR artifact, so it can't be a required PR status check.
-# fail_action stays false — informational alerts don't fail the run; only a
-# scan execution error does. allow_issue_writing stays false so no
-# `issues: write` permission is needed anywhere in this workflow.
+# The local server (apps/website/browser-checks/static-server.mjs) mirrors the
+# global headers in apps/website/vercel.json, so header findings match what
+# production sends.
+#
+# Advisory, not gating: this runs on a schedule (and on demand), not against a
+# PR artifact, so it can't be a required PR status check. fail_action stays
+# false, so informational alerts don't fail the run; only a scan execution
+# error does. allow_issue_writing stays false so no `issues: write` permission
+# is needed anywhere in this workflow.
 
 on:
   schedule:
@@ -22,25 +26,69 @@ jobs:
   zap-baseline:
     name: zap-baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions: {}
     steps:
       - name: Harden the runner (audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          # Stays on audit: the ZAP baseline scan spiders the live
-          # careerrat.com production site and follows whatever it links to
-          # (fonts, analytics, embeds, CDN-hosted assets), so the endpoint set
-          # moves with the site's content rather than with this workflow.
-          # A missed or rotated third-party asset host would fail the scan
-          # mid-run rather than just skip that check. house target is `block`
-          # once a real audit trace across the site's actual link surface
-          # exists, not a guess from the pinned zap image's own dependencies.
+          # Stays on audit: the job pulls the pinned ZAP image from ghcr.io plus
+          # npm and node downloads, and the spider now stays on 127.0.0.1.
+          # Moving to `block` needs an observed endpoint trace first.
           egress-policy: audit
-      - name: ZAP baseline scan (passive only — careerrat.com is a static-export site)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "^24.22.1"
+      - name: Activate the repository-pinned npm release
+        run: |
+          set -euo pipefail
+          corepack enable npm
+          EXPECTED_NPM="$(node -p "require('./package.json').packageManager")"
+          if ! printf '%s' "$EXPECTED_NPM" | grep -Eq '^npm@[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::packageManager must pin an exact npm version, found '$EXPECTED_NPM'."
+            exit 1
+          fi
+          actual_npm="npm@$(npm --version)"
+          if [ "$actual_npm" != "$EXPECTED_NPM" ]; then
+            echo "::error::Corepack activated $actual_npm instead of $EXPECTED_NPM."
+            exit 1
+          fi
+          echo "TRUSTED_NODE=$(command -v node)" >> "$GITHUB_ENV"
+      # The four install steps match the website-build job in ci-verify.yml,
+      # which explains why scripts are held back, checked, then run strictly.
+      - name: Install dependencies (scripts held back until allowScripts is checked)
+        run: npm ci --ignore-scripts --no-bin-links
+      - name: Check allowScripts coverage (root package.json vs package-lock.json)
+        run: '"$TRUSTED_NODE" scripts/check-install-scripts.mjs'
+      - name: Run approved install scripts (fails closed on anything unreviewed)
+        run: npm ci --strict-allow-scripts --no-dangerously-allow-all-scripts --no-ignore-scripts --no-bin-links
+      - name: Materialize dependency bin links (scripts already ran; this only links)
+        run: npm rebuild --ignore-scripts
+      - name: Build the marketing site and docs (apps/website, apps/docs)
+        run: npm run build --workspace apps/website
+      - name: Serve the built site on localhost
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/static-server.log"
+          nohup node apps/website/browser-checks/static-server.mjs --port 4173 > "$log" 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:4173/; then
+              echo "static server is up"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::static server did not become ready."
+          cat "$log"
+          exit 1
+      - name: ZAP baseline scan (passive only, local static export)
         uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
-          target: "https://careerrat.com"
+          # The action runs docker with --network=host, so this reaches the runner's localhost.
+          target: "http://127.0.0.1:4173"
           # zaproxy:stable resolved to a digest so the scan image can't change under us
           docker_name: "ghcr.io/zaproxy/zaproxy@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef"
           cmd_options: "-T 10"

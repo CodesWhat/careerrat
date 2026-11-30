@@ -7,13 +7,12 @@
 // same-origin request, or broken same-origin link or in-page anchor. The home
 // page also has its nav and CTAs clicked, ending on the install docs page.
 import assert from "node:assert/strict";
-import { createReadStream } from "node:fs";
 import { mkdir, readFile, readdir, stat } from "node:fs/promises";
-import { createServer } from "node:http";
-import { dirname, extname, join, normalize, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
+import { startStaticServer } from "./static-server.mjs";
 
 const OUT = resolve(
   process.env.WEBSITE_OUT ?? join(dirname(fileURLToPath(import.meta.url)), "..", "out")
@@ -24,66 +23,11 @@ const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
   phone: { width: 390, height: 844 },
 };
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".txt": "text/plain; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".ico": "image/x-icon",
-  ".woff2": "font/woff2",
-  ".woff": "font/woff",
-  ".xml": "application/xml",
-};
-
 async function isFile(path) {
   return stat(path).then(
     (s) => s.isFile(),
     () => false
   );
-}
-
-async function isDir(path) {
-  return stat(path).then(
-    (s) => s.isDirectory(),
-    () => false
-  );
-}
-
-// Same rules as the production host: trailing-slash directories, /x -> x.html.
-async function resolveRequest(pathname) {
-  const clean = normalize(decodeURIComponent(pathname));
-  const target = join(OUT, clean);
-  if (target !== OUT && !target.startsWith(OUT + sep)) return { status: 403 };
-  if (await isDir(target)) {
-    if (!pathname.endsWith("/")) return { status: 308, location: `${pathname}/` };
-    const index = join(target, "index.html");
-    return (await isFile(index)) ? { status: 200, file: index } : { status: 404 };
-  }
-  if (await isFile(target)) return { status: 200, file: target };
-  if (await isFile(`${target}.html`)) return { status: 200, file: `${target}.html` };
-  return { status: 404 };
-}
-
-function startServer() {
-  const server = createServer(async (req, res) => {
-    const { pathname } = new URL(req.url, "http://localhost");
-    const found = await resolveRequest(pathname);
-    if (found.status === 308) {
-      res.writeHead(308, { location: found.location }).end();
-    } else if (found.status === 200) {
-      res.writeHead(200, { "content-type": MIME[extname(found.file)] ?? "application/octet-stream" });
-      createReadStream(found.file).pipe(res);
-    } else {
-      const page = join(OUT, "404.html");
-      res.writeHead(found.status, { "content-type": MIME[".html"] });
-      if (await isFile(page)) createReadStream(page).pipe(res);
-      else res.end("not found");
-    }
-  });
-  return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
 }
 
 async function listPages(dir = OUT) {
@@ -126,7 +70,7 @@ before(async () => {
     paths.includes(INSTALL_PATH),
     `built site has no ${INSTALL_PATH}; docs export missing from out/docs`
   );
-  server = await startServer();
+  server = await startStaticServer({ root: OUT });
   origin = `http://127.0.0.1:${server.address().port}`;
 });
 
