@@ -557,6 +557,9 @@ npm link
 careerrat start claude
 ```
 
+The pre-push hook runs only the tests for what you changed (`scripts/test-changed.mjs`;
+`--all` runs the whole suite). CI runs the full suite.
+
 The repository convention is in [AGENTS.md](AGENTS.md). Public architecture and
 release documentation live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
 [docs/RELEASE.md](docs/RELEASE.md). Full setup docs are on
