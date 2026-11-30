@@ -12,11 +12,13 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
-import { startStaticServer } from "./static-server.mjs";
+import { resolveRequest as resolveIn, startStaticServer } from "./static-server.mjs";
 
 const OUT = resolve(
   process.env.WEBSITE_OUT ?? join(dirname(fileURLToPath(import.meta.url)), "..", "out")
 );
+// Resolves a request path against the export with the same rules the server uses.
+const resolveRequest = (pathname) => resolveIn(OUT, pathname);
 const INSTALL_PATH = "/docs/getting-started/install/";
 const BROWSERS = { chromium, webkit, firefox };
 const VIEWPORTS = {

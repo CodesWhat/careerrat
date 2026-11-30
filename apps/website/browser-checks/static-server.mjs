@@ -46,7 +46,7 @@ async function isDir(path) {
 }
 
 // Same rules as the production host: trailing-slash directories, /x -> x.html.
-async function resolveRequest(root, pathname) {
+export async function resolveRequest(root, pathname) {
   const clean = normalize(decodeURIComponent(pathname));
   const target = join(root, clean);
   if (target !== root && !target.startsWith(root + sep)) return { status: 403 };
