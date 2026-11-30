@@ -47,4 +47,8 @@ pre-push:
       # just moves the failure to a slower place.
       run: npx knip --no-progress --max-issues=10
     - name: tests
-      run: npm test
+      # CI's required `tests` check runs the full suite (`npm test`), so this hook
+      # only covers what changed: the tests for the pushed files and anything that
+      # imports them. `node scripts/test-changed.mjs --explain` shows why each test
+      # is picked; `--all` runs the full suite locally.
+      run: node scripts/test-changed.mjs
