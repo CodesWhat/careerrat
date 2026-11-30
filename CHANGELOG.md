@@ -6,6 +6,10 @@ All notable changes to CareerRat are documented here. This project follows
 
 ## [Unreleased]
 
+### Changed
+
+- The weekly ZAP DAST scan now runs against a build served inside the CI job instead of the live careerrat.com site.
+
 ## [0.26.4] - 2026-11-29
 
 ### Fixed
