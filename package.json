@@ -2,7 +2,7 @@
   "name": "careerrat",
   "version": "0.26.4",
   "private": false,
-  "packageManager": "npm@12.0.2",
+  "packageManager": "npm@12.2.3",
   "publishConfig": {
     "access": "public"
   },
@@ -155,19 +155,19 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.251",
-    "@biomejs/biome": "2.5.11",
-    "@npmcli/arborist": "10.0.2",
-    "@npmcli/config": "11.0.1",
-    "fast-check": "4.9.0",
-    "knip": "6.33.0",
-    "lefthook": "2.1.12",
+    "@anthropic-ai/claude-agent-sdk": "0.3.334",
+    "@biomejs/biome": "2.6.9",
+    "@npmcli/arborist": "10.0.5",
+    "@npmcli/config": "11.2.1",
+    "fast-check": "4.11.0",
+    "knip": "6.50.0",
+    "lefthook": "2.2.4",
     "nopt": "10.0.1",
     "npm-package-arg": "14.0.0",
-    "semver": "7.8.5",
-    "sharp": "0.35.5",
-    "turbo": "2.10.12",
-    "yaml": "2.9.0"
+    "semver": "7.8.6",
+    "sharp": "0.35.6",
+    "turbo": "2.11.13",
+    "yaml": "2.9.1"
   },
   "allowScripts": {
     "@homebridge/node-pty-prebuilt-multiarch@0.15.0": true,
@@ -189,7 +189,7 @@
     "jszip": "^3.10.1",
     "mammoth": "^1.12.0",
     "@homebridge/node-pty-prebuilt-multiarch": "0.15.0",
-    "playwright": "1.62.1",
+    "playwright": "1.65.2",
     "sanitize-html": "^2.17.4",
     "string-width": "8.3.0",
     "undici": "^8.0.0"
